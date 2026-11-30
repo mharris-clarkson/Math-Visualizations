@@ -12,8 +12,10 @@ function S16_8_Stokes_Theorem_Proof()
 %      integral around the outer boundary only: oint_C F . dr.
 %    - Each patch's circulation is about (curl F . n) Delta S, so the same
 %      sum is a Riemann sum for iint_S (curl F) . dS.
-%  Controls: n (patches per side), how far the patches are shrunk, and a
-%  button that cancels (fades out) the interior edges, leaving C.
+%  Controls: n (patches per side), the gap between the patches, and a
+%  button that cancels (fades out) the interior edges, leaving C. At the
+%  end of the n slider (n -> infinity) S is colored by (curl F) . n, with
+%  arrows (F . T) T along C.
 %
 %% Author Info
 %
@@ -113,12 +115,15 @@ Fat  = @(P) [F1(P(1,:),P(2,:),P(3,:)); F2(P(1,:),P(2,:),P(3,:)); F3(P(1,:),P(2,:
         val = reshape(sum([c1; c2; c3] .* cross(ru, rv, 1), 1), size(u));
     end
 surfInt = integral2(@curlDotN, uLims(1), uLims(2), vLims(1), vLims(2), 'AbsTol', 1e-10, 'RelTol', 1e-10);
-D = buildEdges(n0);
+Dcache = cell(nMax, 1);                     % edges for each n, built the first time it is shown
+n1 = min(n0, nMax - 1);
+Dcache{n1} = buildEdges(n1);
+D = Dcache{n1};
 
 %% Make the initial plots
 [Us, Vs] = meshgrid(linspace(uLims(1), uLims(2), 40), linspace(vLims(1), vLims(2), 40));
 Ps = rS(Us(:).', Vs(:).');
-surf(ax, reshape(Ps(1,:), size(Us)), reshape(Ps(2,:), size(Us)), reshape(Ps(3,:), size(Us)), ...
+hSurf = surf(ax, reshape(Ps(1,:), size(Us)), reshape(Ps(2,:), size(Us)), reshape(Ps(3,:), size(Us)), ...
     'FaceColor', [0.85 0.85 0.85], 'FaceAlpha', 0.35, 'EdgeColor', 'none');
 hFill = patch(ax, 'Faces', [], 'Vertices', zeros(0,3), 'FaceColor', [0.70 0.70 0.70], ...
     'FaceAlpha', 0.35, 'EdgeColor', 'none');
@@ -146,6 +151,31 @@ end
 hC = plot3(ax, CP(:,1), CP(:,2), CP(:,3), 'k-', 'LineWidth', 2.5, 'Visible', 'off');
 hArrC = quiver3(ax, CArrP(:,1), CArrP(:,2), CArrP(:,3), CArrA(:,1), CArrA(:,2), CArrA(:,3), 0, ...
     'Color', 'k', 'LineWidth', 2.5, 'MaxHeadSize', 2, 'Visible', 'off');
+
+% Limit n -> infinity (n at its max): S colored by (curl F) . n, and (F . T) T along C
+[c1, c2, c3] = curl_f(F1, F2, F3, Ps(1,:), Ps(2,:), Ps(3,:));
+curlN = reshape(sum([c1; c2; c3] .* unitNormal(Us(:).', Vs(:).'), 1), size(Us));
+hLim = surf(ax, reshape(Ps(1,:), size(Us)), reshape(Ps(2,:), size(Us)), reshape(Ps(3,:), size(Us)), ...
+    curlN, 'FaceColor', 'interp', 'EdgeColor', 'none', 'FaceAlpha', 0.9, 'Visible', 'off');
+tm = ((1:8) - 0.5)/8;                       % 8 arrows per side of C
+TP = zeros(0, 3);  TA = zeros(0, 3);
+for k = 1:4
+    dC = corners(k+1,:) - corners(k,:);
+    rC = @(s) rS(corners(k,1) + s*dC(1), corners(k,2) + s*dC(2));
+    PC = rC(tm);
+    TC = Diff_f(rC, tm);
+    TC = TC ./ vecnorm(TC, 2, 1);
+    NC = unitNormal(corners(k,1) + tm*dC(1), corners(k,2) + tm*dC(2));
+    out = cross(TC, NC, 1);                 % points away from S, so arrows sit just outside C
+    TP = [TP; (PC + lift*NC + 0.1*out).']; %#ok<AGROW>
+    TA = [TA; (sum(Fat(PC) .* TC, 1) .* TC).']; %#ok<AGROW>
+end
+TA = 0.4 * TA / max(vecnorm(TA, 2, 2));
+TP = TP - TA/2;                             % centred on their points
+hArrT = quiver3(ax, TP(:,1), TP(:,2), TP(:,3), TA(:,1), TA(:,2), TA(:,3), 0, ...
+    'Color', [0.85 0.4 0], 'LineWidth', 2, 'MaxHeadSize', 0.6, 'Visible', 'off');
+bndExact = sum(buildEdges(1).val);          % oint_C F . dr (Gauss-Legendre, exact here)
+inLimit  = false;
 colormap(ax, Pretty_Colormap('balance'))
 cb = colorbar(ax);
 cb.Label.String = 'line integral of $\mathbf{F}$ along the edge';
@@ -156,7 +186,8 @@ xlim(ax, uLims + [-0.1 0.1]); ylim(ax, vLims + [-0.1 0.1]); zlim(ax, [-0.1 1.1])
 %% Build UI
 NumControls = 3;
 sN = app.addControl('slider', 'Patches per side $n = $', 1, NumControls, @changeN, ...
-    'Default', n0, 'Min', 1, 'Max', nMax, 'Number_format', '%d', 'Step', 1, 'colOrRow', 'row');
+    'Default', n0, 'Min', 1, 'Max', nMax, 'Number_format', '%d', 'Step', 1, 'colOrRow', 'row', ...
+    'LimitLabel', '$n \to \infty$');
 sGap = app.addControl('slider', 'Gap $= $', 2, NumControls, @(~,~) drawGeometry(), ...
     'Default', Gap0, 'Min', 0, 'Max', 0.1, 'colOrRow', 'row');
 btnCancel = app.addControl('button', '', 3, NumControls, @(~,~) drawStyle(), ...
@@ -167,13 +198,53 @@ btnCancel = app.addControl('button', '', 3, NumControls, @(~,~) drawStyle(), ...
 ax.Position(4) = ax.Position(4) - 0.08;
 
 drawAll()
+changeN()
+
+% Update while the sliders are dragged
+addlistener(sN, 'ContinuousValueChange', @(src,~) dragN(src));
+addlistener(sGap, 'ContinuousValueChange', @(~,~) drawGeometry());
 
 %% Functions for UI elements
+% n at its max shows the limit n -> infinity
+    function dragN(src)
+        v = round(src.Value);
+        if v ~= src.Value, src.Value = v; end   % whole numbers while dragging
+        changeN()
+    end
+
     function changeN(~, ~)
         n = round(sN.Value);
+        if n == nMax
+            setLimit(true)
+            return
+        end
+        wasLimit = inLimit;
+        setLimit(false)
         if size(D.center, 1) ~= n^2
-            D = buildEdges(n);
+            if isempty(Dcache{n}), Dcache{n} = buildEdges(n); end
+            D = Dcache{n};
             drawAll()
+        elseif wasLimit
+            drawAll()
+        end
+    end
+
+    function setLimit(on)
+        if on == inLimit, return, end
+        inLimit = on;
+        set([hSurf, hFill, hInt, hBnd, hArrInt, hArrBnd], 'Visible', ~on);
+        set([hLim, hArrT], 'Visible', on);
+        if on
+            set([hC, hArrC], 'Visible', 'on');
+            clim(ax, max(abs(curlN(:)))*[-1 1]);
+            cb.Label.String = '$(\nabla\times\mathbf{F})\cdot\mathbf{n}$ on $S$';
+            line1 = 'Each patch shrinks to a point: circulation$/\Delta S \to (\nabla\times\mathbf{F})\cdot\mathbf{n}$ (colors)';
+            line2 = sprintf(['Every interior edge has cancelled, leaving $C$: ' ...
+                '$\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$ \\quad (orange: $(\\mathbf{F}\\cdot\\mathbf{T})\\,\\mathbf{T}$)'], bndExact);
+            line3 = sprintf('$\\int\\!\\!\\int_S (\\nabla\\times\\mathbf{F})\\cdot\\mathbf{n}\\,dS = %.4f$', surfInt);
+            title(ax, {line1, line2, line3}, 'FontSize', 14)
+        else
+            cb.Label.String = 'line integral of $\mathbf{F}$ along the edge';
         end
     end
 
@@ -185,6 +256,7 @@ drawAll()
 
 % Shrink each patch toward its centre and draw its edges, fill and arrows
     function drawGeometry()
+        if inLimit, return, end
         g  = sGap.Value;
         ne = numel(D.val);
         t  = linspace(0, 1, nDraw);
@@ -232,6 +304,7 @@ drawAll()
 
 % Interior edges visible, or faded out once they cancel
     function drawStyle()
+        if inLimit, return, end
         if btnCancel.Value
             set(hInt, 'EdgeAlpha', fadedAlpha)
             hArrInt.Visible = 'off';
@@ -250,26 +323,18 @@ drawAll()
         bndInt   = sum(D.val(~D.interior));
         pairSums = accumarray(findgroups(D.pairKey(D.interior)), D.val(D.interior));
         nPairs   = numel(pairSums);
-        maxPair  = max([0; abs(pairSums)]);
-
-        circ     = accumarray(D.patch, D.val);
-        [~, pk]  = max(abs(circ));
-        c        = D.center(pk,:);
-        approx   = curlDotN(c(1), c(2)) * D.du * D.dv;
 
         line1 = sprintf('$%d^2 = %d$ patches: sum of the circulations around all of them $= %.4f$', n, n^2, total);
         if nPairs == 0
             line2 = 'One patch: all its edges are on the boundary $C$ (increase $n$ to see edges cancel)';
         elseif btnCancel.Value
-            line2 = sprintf(['Interior edges cancel (%d pairs, largest pair sum $%s$), ' ...
-                'leaving the boundary: $\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$'], nPairs, sciTeX(maxPair), bndInt);
+            line2 = sprintf(['Interior edges cancel (%d pairs), ' ...
+                'leaving the boundary: $\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$'], nPairs, bndInt);
         else
             line2 = sprintf(['%d interior edges are each traversed twice, in opposite directions ' ...
                 '(opposite colors and arrows)'], nPairs);
         end
-        line3 = sprintf(['$\\int\\!\\!\\int_S (\\nabla\\times\\mathbf{F})\\cdot d\\mathbf{S} = %.4f$ \\quad ' ...
-            'one patch: circulation $%.4f \\approx (\\nabla\\times\\mathbf{F})\\cdot\\mathbf{n}\\,\\Delta S = %.4f$'], ...
-            surfInt, circ(pk), approx);
+        line3 = sprintf('$\\int\\!\\!\\int_S (\\nabla\\times\\mathbf{F})\\cdot d\\mathbf{S} = %.4f$', surfInt);
         title(ax, {line1, line2, line3}, 'FontSize', 14)
     end
 end
@@ -291,14 +356,4 @@ beta = k ./ sqrt(4*k.^2 - 1);
 [V, D] = eig(diag(beta, 1) + diag(beta, -1));
 [x, idx] = sort(diag(D));
 w = 2 * V(1, idx).'.^2;
-end
-
-function s = sciTeX(x)
-% x in LaTeX scientific notation, e.g. 3\times10^{-17}
-if x == 0
-    s = '0';
-else
-    e = floor(log10(x));
-    s = [sprintf('%.0f', x/10^e) '\times10^{' sprintf('%d', e) '}'];
-end
 end
