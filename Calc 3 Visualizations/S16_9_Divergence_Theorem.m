@@ -142,7 +142,7 @@ app.addPrevNext(2, NumControls, numel(fields), @selectField, 'colOrRow', 'row');
 btnVec = app.addControl('button', '', 4, NumControls, @updatePlot, ...
     'Toggle', ["Hide vectors", "Show vectors"], 'colOrRow', 'row');
 btnVol = app.addControl('button', '', 5, NumControls, @toggleVolume, ...
-    'Toggle', ["Volume view", "Slice view"], 'ColorChange', true, 'colOrRow', 'row');
+    'Toggle', ["Volume view", "Slice view"], 'colOrRow', 'row');
 
 % Redraw the volume picture whenever the left axes are rotated
 addlistener(axL, 'View', 'PostSet', @(~,~) viewChanged());
