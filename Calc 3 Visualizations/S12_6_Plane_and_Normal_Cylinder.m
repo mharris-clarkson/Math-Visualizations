@@ -114,19 +114,17 @@ zlim(app.ax,[-2.5,2.5])
 title(app.ax,app.fig.Name)
 NumControls = 2;
 thetaSlider = app.addControl('slider', '$\theta = $', 1, NumControls,  @update,...
-    'Default',theta0,'Min',0,'Max',360,'Number_format','%d','AddToEnd','$^\circ$');
-thetaSlider.SliderStep = 10/360*[1, 1];
+    'Default',theta0,'Min',0,'Max',2*pi,'Number_format','pi');
 
 phiSlider = app.addControl('slider', '$\phi = $', 2, NumControls,  @update,...
-    'Default',phi0,'Min',0,'Max',360,'Number_format','%d','AddToEnd','$^\circ$');
-phiSlider.SliderStep = 10/360*[1, 1];
+    'Default',phi0,'Min',0,'Max',2*pi,'Number_format','pi');
 
 update()
 
 %% Main Draw update function. All initial plot functions are updated below.
     function update(~,~)
-        theta = thetaSlider.Value*pi/180;
-        phi   = phiSlider.Value*pi/180;
+        theta = thetaSlider.Value;
+        phi   = phiSlider.Value;
 
         % Hide theta when n is along the z-axis (it does nothing there)
         if  abs(cos(phi)) > 1-1e-6
