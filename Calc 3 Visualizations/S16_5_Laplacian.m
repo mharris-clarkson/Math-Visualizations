@@ -34,11 +34,12 @@ L    = 2;       % domain half-width
 tMax = 0.5;     % end of the time slider
 
 % Starting temperatures (cycled by a button)
+edgeW   = 0.08;   % edge width of the smoothed hot square (a sharp edge rings)
 ICnames = {'one cosine mode', 'hot and cold spots', 'hot square'};
 ICs = {@(x,y) 0.5 + 0.4*cos(pi*x/L).*cos(pi*y/L), ...
        @(x,y) 0.5 + 0.45*exp(-((x-0.8).^2 + (y-0.6).^2)/0.15) ...
                   - 0.35*exp(-((x+0.7).^2 + (y+0.6).^2)/0.10), ...
-       @(x,y) double(abs(x) < 0.6 & abs(y) < 0.6)};
+       @(x,y) 0.25*(1 + tanh((0.6 - abs(x))/edgeW)).*(1 + tanh((0.6 - abs(y))/edgeW))};
 icIdx = 2;      % starting choice
 
 % Arrows and level curves in the middle plot
@@ -46,6 +47,7 @@ nArrows   = 12;   % arrows per side
 arrowFrac = 0.9;  % longest arrow (just after t = 0) / arrow spacing
 nLevels   = 12;   % level curves of T
 tRef      = 0.005;% time that fixes the arrow and Laplacian scales
+lapPrct   = 95;   % the Laplacian color range covers this percentile of |lap T| at tRef
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -77,10 +79,8 @@ ax3 = app.ax(3); % Laplacian
         Trange = [min(f0(:)) max(f0(:))];
         [~, Tx0, Ty0, Lap0] = solution(tRef);
         arrowScale = arrowFrac * spacing / max(hypot(Tx0(:), Ty0(:)));
-        lapScale   = max(abs(Lap0(:)));
-        if lapScale>40 % hot square
-            lapScale = 5;
-        end
+        lapScale   = prctile(abs(Lap0(:)), lapPrct);   % robust to a few huge values
+        lapScale   = max(lapScale, eps);
 
         clim(ax1, Trange);  zlim(ax1, Trange);
         clim(ax3, lapScale*[-1 1]);
@@ -110,6 +110,7 @@ spacing = x(iq(2)) - x(iq(1));
 % Starting temperature for the first plots
 f0init = ICs{icIdx}(xg, yg);
 A = []; Tmean = []; arrowScale = []; lapScale = [];
+lastT = NaN;   % time of the last title update
 
 %% Make the initial plots
 % Left: temperature surface
@@ -181,6 +182,7 @@ updatePlot()
         btnIC.String = ['Start: ' ICnames{icIdx}];
         setIC(icIdx)
         tSlider.Value = 0;
+        lastT = NaN;
         updatePlot()
     end
 
@@ -195,6 +197,9 @@ updatePlot()
         set(hQ,    'UData', -arrowScale*Tx, 'VData', -arrowScale*Ty)
         set(hLap,  'CData', LapT)
 
-        hTitle1.String = {sprintf('Temperature $T$ ')};
+        if t ~= lastT                      % the title only changes with t
+            hTitle1.String = sprintf('Temperature $T$ at $t = %.3f$', t);
+            lastT = t;
+        end
     end
 end
