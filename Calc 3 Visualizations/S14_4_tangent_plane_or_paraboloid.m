@@ -14,13 +14,17 @@ close all
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
 r2  = @(x,y) x.^2 + y.^2;
-f   = @(x,y) (r2(x,y) < 1) .* exp(1./(r2(x,y) - 1));
+% Bump: exp(-1/(1-r^2)) inside the unit disk and exactly 0 on and outside the
+% rim (max(...,eps) avoids 0*Inf = NaN at r = 1)
+f   = @(x,y) (r2(x,y) < 1) .* exp(-1./max(1 - r2(x,y), eps));
 
 max_val      = 1.4;
 Delta_val    = 0.05;
 x0           = 0;
 y0           = 0;
 useParaboloid = false;
+tp_size      = 0.25;   % half-width of the tangent plane patch (and tangent arrow length)
+zPad         = 0.5;    % vertical range = surface range plus this fraction
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -31,10 +35,9 @@ app = uiFigure('Tangent Plane vs Tangent Paraboloid', 1);
 view(app.ax, 135, 45)
 xlim(app.ax, max_val*[-1, 1])
 ylim(app.ax, max_val*[-1, 1])
-zlim(app.ax, [0, 0.6])
 
 %% Optional math functions for plot computations
-% Point, unit tangents and the local plane/paraboloid at (x,y)
+% Point, tangent arrows (length tp_size) and the local plane/paraboloid at (x,y)
     function [z, Tx, Ty, Xp, Yp, Zp] = geometry_at(x, y)
         z    = f(x, y);
         fx   = Diffx_f(f,x,y);
@@ -43,8 +46,8 @@ zlim(app.ax, [0, 0.6])
         fyy  = Diffyy_f(f,x,y);
         fxy  = Diffxy_f(f,x,y);
 
-        Tx = [1, 0, fx]; Tx = Tx / norm(Tx);
-        Ty = [0, 1, fy]; Ty = Ty / norm(Ty);
+        Tx = tp_size*[1, 0, fx] / norm([1, 0, fx]);   % arrows as long as the plane patch
+        Ty = tp_size*[0, 1, fy] / norm([0, 1, fy]);
 
         Xp = x + u;
         Yp = y + v;
@@ -58,32 +61,32 @@ zlim(app.ax, [0, 0.6])
     function updateTitle()
         if useParaboloid
             title(app.ax, {'Partial Derivatives with Tangent Paraboloid', ...
-                'Click or drag on the surface to move the point'})
+                'Click or drag on the surface to move the black point'})
         else
             title(app.ax, {'Partial Derivatives with Tangent Plane', ...
-                'Click or drag on the surface to move the point'})
+                'Click or drag on the surface to move the black point'})
         end
     end
 
 %% Make the initial plots
 [X, Y] = meshgrid(-max_val:Delta_val:max_val);
 Z = f(X, Y);
-surf(app.ax, X, Y, Z,'FaceAlpha', 0.9)
+surf(app.ax, X, Y, Z,'FaceAlpha', 0.8)
 Pretty_Plot(app.ax);
 Pretty_Color_Positive(app.ax, Z,'colorbar','off');
-zlim(app.ax, [0, 0.6])
+zr = [min(Z(:)), max(Z(:))];
+zlim(app.ax, zr + zPad*diff(zr)*[-1 1])
 
 %% Precompute math for updates
-tp_size = 0.25;
 [u, v]  = meshgrid(linspace(-tp_size, tp_size, 12));
 
 [z0, Tx, Ty, Xp, Yp, Zp] = geometry_at(x0, y0);
 hPt = plot3(app.ax, x0, y0, z0, 'ko', 'MarkerSize', 8, ...
-    'LineWidth', 2, 'MarkerFaceColor', 'k');
+    'LineWidth', 2, 'MarkerFaceColor', 'k', 'Clipping', 'off');
 hVx = quiver3(app.ax, x0, y0, z0, Tx(1), Tx(2), Tx(3), ...
     0, 'r', 'LineWidth', 2, 'MaxHeadSize', 0.5);
 hVy = quiver3(app.ax, x0, y0, z0, Ty(1), Ty(2), Ty(3), ...
-    0, 'b', 'LineWidth', 2, 'MaxHeadSize', 0.5);
+    0, 'g', 'LineWidth', 2, 'MaxHeadSize', 0.5);
 hTp = surf(app.ax, Xp, Yp, Zp, ...
      'EdgeColor', 'none', 'FaceColor', 'b');
 uistack(hTp, 'top')
