@@ -28,7 +28,7 @@ N = 10000;                       % points along the path (also the slider range)
 t = linspace(0, 2*pi, N);
 
 maxRadius = 2;                 % plot window: [-maxRadius, maxRadius]^3
-gridStep  = 0.05;              % grid spacing for the level surfaces
+gridStep  = 0.1;               % grid spacing for the level surfaces (coarser = faster)
 levels    = (1:10).^2;         % values of F drawn as level surfaces
 Fclamp    = 1e3;               % clamp F near the charges
 areaColor = [1 0.6 0.6];
@@ -53,7 +53,7 @@ title(axL, ['3D Level Surfaces of $f$ and a Path $C$'])
 
 [X, Y, Z] = meshgrid(-maxRadius:gridStep:maxRadius);
 F = min(Ffun(X, Y, Z), Fclamp);
-colors = jet(numel(levels));
+colors = Pretty_Colormap('thermal', numel(levels));
 for k = 1:numel(levels)
     fv = isosurface(X, Y, Z, F, levels(k));
     patch(axL, 'Faces', fv.faces, 'Vertices', fv.vertices, ...
@@ -62,11 +62,16 @@ end
 camlight(axL, 'headlight'); lighting(axL, 'gouraud')
 view(axL, 3)
 
+% Colorbar: one color band per level surface, labeled with its value
+colormap(axL, colors)
+clim(axL, [0.5, numel(levels) + 0.5])
+
 %% Path, trail and current point
-plot3(axL, xp, yp, zp, 'k', 'LineWidth', 2);
+hPath = plot3(axL, xp, yp, zp, 'k', 'LineWidth', 3);
 plot3(axL, xp(1), yp(1), zp(1), '^m', 'MarkerFaceColor', 'm', 'MarkerSize', 8);   % start
-trail = plot3(axL, xp(1), yp(1), zp(1), 'r', 'LineWidth', 2);
+trail = plot3(axL, xp(1), yp(1), zp(1), 'r', 'LineWidth', 3.5);
 point = plot3(axL, xp(1), yp(1), zp(1), 'or', 'MarkerFaceColor', 'r', 'MarkerSize', 8);
+uistack([hPath, trail, point], 'top')   % path stays visible through the surfaces
 
 %% Right axes: F along the path vs. arc length, with the area traveled so far
 area = patch(axR, [s(1) s(1) 0], [fLine(1) 0 0], areaColor, 'FaceAlpha', 0.8, 'EdgeColor', 'none');
@@ -87,7 +92,7 @@ redraw(0)
 
 %% Main Draw update function.
     function redraw(sval)
-        n = max(1, sum(s <= sval));   % last path index with arc length <= s
+        n = max(1, find(s <= sval, 1, 'last'));   % last path index with arc length <= s
         set(trail, 'XData', xp(1:n), 'YData', yp(1:n), 'ZData', zp(1:n))
         set(point, 'XData', xp(n), 'YData', yp(n), 'ZData', zp(n))
         set(area, 'XData', [s(1:n), s(n), 0], 'YData', [fLine(1:n), 0, 0])
