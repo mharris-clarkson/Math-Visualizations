@@ -39,6 +39,7 @@ arrowFrac  = 0.9;    % longest arrow as a fraction of the box size
 fadedAlpha = 0.06;   % interior faces once they cancel
 nCloud     = 9*2;      % div F cloud at n -> infinity: planes per direction
 cloudAlpha = 0.55;   % opacity of the cloud where |div F| is largest
+nCloudGrid = [21 21 14];   % div F samples in x, y, z for the cloud (coarse is enough)
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -52,17 +53,18 @@ axis(ax, 'equal')
 
 %% Optional math functions for plot computations
 Fc   = {F1, F2, F3};
-divF = @(x,y,z) Diffx_f(F1,x,y,z) + Diffy_f(F2,x,y,z) + Diffz_f(F3,x,y,z);
-[gq, gw] = gaussLegendre(nQuad);
+divF = @(x,y,z) div_f(F1, F2, F3, x, y, z);
+[gq, gw] = Gauss_Legendre(nQuad);
 Ecenter  = mean(Ebox, 2).';
 
 % Every face of every small box: corners, outward normal, flux, owner box
     function D = buildFaces(n)
-        e = {linspace(Ebox(1,1), Ebox(1,2), n+1), ...
-             linspace(Ebox(2,1), Ebox(2,2), n+1), ...
-             linspace(Ebox(3,1), Ebox(3,2), n+1)};
+        e = {linspace(Ebox(1,1), Ebox(1,2), n+1).', ...
+             linspace(Ebox(2,1), Ebox(2,2), n+1).', ...
+             linspace(Ebox(3,1), Ebox(3,2), n+1).'};
         h  = (Ebox(:,2) - Ebox(:,1)).'/n;
-        nf = 6*n^3;
+        nb = n^3;
+        nf = 6*nb;
         D.corners  = zeros(4, 3, nf);
         D.center   = zeros(nf, 3);
         D.normal   = zeros(nf, 3);
@@ -70,45 +72,43 @@ Ecenter  = mean(Ebox, 2).';
         D.interior = false(nf, 1);
         D.pairKey  = zeros(nf, 1);
         D.box      = zeros(nf, 1);
-        D.boxCenter = zeros(n^3, 3);
         D.h = h;
-        q = 0;  b = 0;
-        for i = 1:n
-            for j = 1:n
-                for k = 1:n
-                    b  = b + 1;
-                    idx = [i j k];
-                    lo = [e{1}(i) e{2}(j) e{3}(k)];
-                    hi = lo + h;
-                    D.boxCenter(b,:) = (lo + hi)/2;
-                    for a = 1:3
-                        oth = setdiff(1:3, a);
-                        for s = [-1 1]
-                            q = q + 1;
-                            fixed = lo(a)*(s < 0) + hi(a)*(s > 0);
-                            plane = idx(a) + (s > 0);          % index of the face's plane
-                            % corners (counterclockwise in the two other axes)
-                            C = zeros(4, 3);
-                            C(:, a) = fixed;
-                            C(:, oth(1)) = [lo(oth(1)) hi(oth(1)) hi(oth(1)) lo(oth(1))];
-                            C(:, oth(2)) = [lo(oth(2)) lo(oth(2)) hi(oth(2)) hi(oth(2))];
-                            D.corners(:,:,q) = C;
-                            D.center(q,:) = mean(C, 1);
-                            D.normal(q, a) = s;
-                            % outward flux: s * double integral of F_a over the face
-                            [U, V] = meshgrid(lo(oth(1)) + (gq+1)/2*h(oth(1)), lo(oth(2)) + (gq+1)/2*h(oth(2)));
-                            P = zeros(numel(U), 3);
-                            P(:, a) = fixed;  P(:, oth(1)) = U(:);  P(:, oth(2)) = V(:);
-                            W = gw(:)*gw(:).';
-                            D.flux(q) = s * sum(W(:) .* Fc{a}(P(:,1), P(:,2), P(:,3))) * h(oth(1))*h(oth(2))/4;
-                            D.interior(q) = plane > 1 && plane < n + 1;
-                            ij = idx(oth);
-                            D.pairKey(q) = sub2ind([3, n+1, n, n], a, plane, ij(1), ij(2));
-                            D.box(q) = b;
-                        end
-                    end
-                end
-            end
+
+        % Boxes (k fastest): index triples, lower and upper corners
+        [kk, jj, ii] = ndgrid(1:n);
+        idxB = [ii(:) jj(:) kk(:)];
+        lo = [e{1}(idxB(:,1)), e{2}(idxB(:,2)), e{3}(idxB(:,3))];
+        hi = lo + h;
+        D.boxCenter = (lo + hi)/2;
+
+        % The six faces of every box at once: face f of box b is face number 6(b-1) + f
+        faceAxis = [1 1 2 2 3 3];
+        faceSign = [-1 1 -1 1 -1 1];
+        wq = reshape(gw, 1, nQuad, 1) .* reshape(gw, 1, 1, nQuad);   % quadrature weights
+        for f = 1:6
+            a = faceAxis(f);  s = faceSign(f);
+            oth = setdiff(1:3, a);
+            qi = (f:6:nf).';                                % this face of every box
+            fixed = lo(:,a)*(s < 0) + hi(:,a)*(s > 0);
+            plane = idxB(:,a) + (s > 0);                    % index of the face's plane
+            % corners (counterclockwise in the two other axes)
+            D.corners(:, a, qi) = repmat(reshape(fixed, 1, 1, nb), 4, 1, 1);
+            D.corners(:, oth(1), qi) = reshape([lo(:,oth(1)) hi(:,oth(1)) hi(:,oth(1)) lo(:,oth(1))].', 4, 1, nb);
+            D.corners(:, oth(2), qi) = reshape([lo(:,oth(2)) lo(:,oth(2)) hi(:,oth(2)) hi(:,oth(2))].', 4, 1, nb);
+            cen = D.boxCenter;  cen(:,a) = fixed;
+            D.center(qi,:) = cen;
+            D.normal(qi, a) = s;
+            % outward flux: s * double integral of F_a over the face (Gauss-Legendre)
+            Ua = reshape(lo(:,oth(1)) + (gq.'+1)/2*h(oth(1)), nb, nQuad, 1) + zeros(nb, nQuad, nQuad);
+            Vb = reshape(lo(:,oth(2)) + (gq.'+1)/2*h(oth(2)), nb, 1, nQuad) + zeros(nb, nQuad, nQuad);
+            Pc = cell(1, 3);
+            Pc{a} = fixed + zeros(nb, nQuad, nQuad);
+            Pc{oth(1)} = Ua;  Pc{oth(2)} = Vb;
+            vals = Fc{a}(Pc{1}, Pc{2}, Pc{3});
+            D.flux(qi) = s * sum(vals .* wq, [2 3]) * h(oth(1))*h(oth(2))/4;
+            D.interior(qi) = plane > 1 & plane < n + 1;
+            D.pairKey(qi) = sub2ind([3, n+1, n, n], a*ones(nb,1), plane, idxB(:,oth(1)), idxB(:,oth(2)));
+            D.box(qi) = (1:nb).';
         end
     end
 
@@ -131,8 +131,8 @@ hArrBnd = quiver3(ax, NaN, NaN, NaN, NaN, NaN, NaN, 0, 'Color', 'k', ...
     'LineWidth', 2.2, 'MaxHeadSize', 0.8);
 % Limit n -> infinity (n at its max): a cloud of div F inside E, (F . n) n on the boundary S
 % The cloud is planes in all three directions; each is more opaque where |div F| is larger.
-[Xg, Yg, Zg] = meshgrid(linspace(Ebox(1,1), Ebox(1,2), 41), linspace(Ebox(2,1), Ebox(2,2), 41), ...
-    linspace(Ebox(3,1), Ebox(3,2), 26));
+[Xg, Yg, Zg] = meshgrid(linspace(Ebox(1,1), Ebox(1,2), nCloudGrid(1)), linspace(Ebox(2,1), Ebox(2,2), nCloudGrid(2)), ...
+    linspace(Ebox(3,1), Ebox(3,2), nCloudGrid(3)));
 divG = divF(Xg, Yg, Zg);
 hSlices = slice(ax, Xg, Yg, Zg, divG, linspace(Ebox(1,1), Ebox(1,2), nCloud), ...
     linspace(Ebox(2,1), Ebox(2,2), nCloud), linspace(Ebox(3,1), Ebox(3,2), nCloud));
@@ -180,18 +180,8 @@ ax.Position(4) = ax.Position(4) - 0.08;
 drawAll()
 changeN()
 
-% Update while the sliders are dragged
-addlistener(sN, 'ContinuousValueChange', @(src,~) dragN(src));
-addlistener(sGap, 'ContinuousValueChange', @(~,~) drawGeometry());
-
 %% Functions for UI elements
 % n at its max shows the limit n -> infinity
-    function dragN(src)
-        v = round(src.Value);
-        if v ~= src.Value, src.Value = v; end   % whole numbers while dragging
-        changeN()
-    end
-
     function changeN(~, ~)
         n = round(sN.Value);
         if n == nMax
@@ -221,7 +211,7 @@ addlistener(sGap, 'ContinuousValueChange', @(~,~) drawGeometry());
             cb.Label.String = '$\nabla\cdot\mathbf{F}$ inside $E$';
             line1 = 'Each box shrinks to a point: flux$/\Delta V \to \nabla\cdot\mathbf{F}$ (colors inside $E$)';
             line2 = sprintf(['Every interior face has cancelled, leaving $S$: ' ...
-                '$\\int\\!\\!\\int_S \\mathbf{F}\\cdot d\\mathbf{S} = %.4f$ \\quad (arrows: $(\\mathbf{F}\\cdot\\mathbf{n})\\,\\mathbf{n}$)'], bndExact);
+                '$\\int\\!\\!\\int_S \\mathbf{F}\\cdot d\\mathbf{S} = %.4f$ $\\quad$ (arrows: $(\\mathbf{F}\\cdot\\mathbf{n})\\,\\mathbf{n}$)'], bndExact);
             line3 = sprintf('$\\int\\!\\!\\int\\!\\!\\int_E \\nabla\\cdot\\mathbf{F}\\,dV = %.4f$', volInt);
             title(ax, {line1, line2, line3}, 'FontSize', 14)
         else
@@ -304,13 +294,4 @@ else
     set(h, 'XData', P(:,1), 'YData', P(:,2), 'ZData', P(:,3), ...
         'UData', A(:,1), 'VData', A(:,2), 'WData', A(:,3))
 end
-end
-
-function [x, w] = gaussLegendre(n)
-% Gauss-Legendre nodes and weights on [-1, 1] (Golub-Welsch)
-k = 1:n-1;
-beta = k ./ sqrt(4*k.^2 - 1);
-[V, D] = eig(diag(beta, 1) + diag(beta, -1));
-[x, idx] = sort(diag(D));
-w = 2 * V(1, idx).'.^2;
 end
