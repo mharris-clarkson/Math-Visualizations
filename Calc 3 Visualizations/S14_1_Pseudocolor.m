@@ -15,13 +15,18 @@ close all
 exampleIdx = 1; % Starting example (1-3)
 
 exampleNames = { ...
-    'Example 13.1: Heat Equation Solution $T(x,y)$', ...
-    'Example 13.2: Matlab Peaks function', ...
-    'Example 13.3: Extracted Image Data'};
+    'Example 1: Heat Equation Solution $T(x,y)$', ...
+    'Example 2: Matlab Peaks function', ...
+    'Example 3: Extracted Image Data'};
+
+T = @(x,y) (sinh(pi*y) / sinh(pi)) .* sin(pi*x);   % heat equation solution
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
 run('setup.m')
+
+%% Image data for example 3 (loaded once, relative to this script)
+imgData = load(fullfile(fileparts(mfilename('fullpath')), 'S14_1_Extrated_random_data.mat'));
 
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure(exampleNames{exampleIdx}, 1);
@@ -38,7 +43,7 @@ view(app.ax, 0, 90)
         switch idx
             case 1  % Heat equation solution
                 [x, y] = meshgrid(linspace(0, 1, 40));
-                Z = (sinh(pi*y) / sinh(pi)) .* sin(pi*x);
+                Z = T(x, y);
                 pcolor(app.ax, x, y, Z)
                 Pretty_Color_Positive(app.ax,Z);
                 axis(app.ax, 'xy')
@@ -50,9 +55,7 @@ view(app.ax, 0, 90)
                 axis(app.ax, 'xy')
 
             case 3  % Binary image from mat file
-                matFile = 'S14_1_Extrated_random_data.mat';
-                data = load(matFile);
-                imshow(data.BW, 'Parent', app.ax)
+                imshow(imgData.BW, 'Parent', app.ax)
         end
 
         Pretty_Plot(app.ax)
