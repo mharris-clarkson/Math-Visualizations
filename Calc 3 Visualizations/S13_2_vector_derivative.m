@@ -140,9 +140,9 @@ btn_view = app.addControl('button', 'Change to a 3D view', 3, NumControls,  @upd
 
     function updatePlot_btn_view(~,~)
         if btn_view.Value
-            view(app.ax,-12,55)
+            Animate_View(app.ax,-12,55)
         else
-            view(app.ax,0,90)
+            Animate_View(app.ax,0,90)
         end
     end
 
