@@ -1,7 +1,8 @@
 function S13_2_Tangent_Vector_of_Curve_Animation()
 %% Animates a tangent vector traveling along four classic 3D space curves:
 %  a torus spiral, trefoil knot, figure-8 knot, and piriform curve.
-%  A Play/Pause button controls the animation and a button cycles curves.
+%  The slider sets the parameter t, a Play/Pause button animates it and a
+%  button cycles curves.
 %
 %% Author Info
 %
@@ -12,10 +13,27 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-tangent_scale = 10;  % visual scale factor for tangent arrows
-nPoints       = 200; % resolution of each curve
-curveIdx      = 1;   % which curve to start on (1=Torus, 2=Trefoil, 3=Fig-8, 4=Piriform)
+arrowFrac     = 0.15; % longest tangent arrow as a fraction of the axis box
+nPoints       = 1000; % resolution of each curve
+nFramesLoop   = 200;  % animation frames for one trip around the curve
+framePeriod   = 0.05; % seconds between frames
+curveIdx      = 1;    % which curve to start on (1=Torus, 2=Trefoil, 3=Fig-8, 4=Piriform)
+t0            = 0;    % starting parameter
+
+% The curves r(t), t in [0, 2*pi], and their names
 curveNames    = {'Torus Spiral', 'Trefoil Knot', 'Figure-8 Knot', 'Piriform Curve'};
+R_torus = 3; a_torus = 1; nTwists = 2;
+a_pir   = 1.5;
+curves = { ...
+    @(t) [(R_torus + a_torus*cos(nTwists*t)).*cos(t); ...
+          (R_torus + a_torus*cos(nTwists*t)).*sin(t); ...
+          a_torus*sin(nTwists*t)], ...
+    @(t) [sin(t) + 2*sin(2*t); cos(t) - 2*cos(2*t); -sin(3*t)], ...
+    @(t) [(2 + cos(2*t)).*cos(3*t); (2 + cos(2*t)).*sin(3*t); sin(4*t)], ...
+    @(t) [a_pir*(1 - cos(t)); a_pir*sin(t).*(1 - cos(t)); cos(2*t)]};
+nCurves = numel(curveNames);
+curR = curves{curveIdx};   % current curve and its arrow scale (set by setupCurve)
+arrowScale = 1;
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -27,55 +45,66 @@ view(app.ax, 3)
 axis(app.ax, 'equal')
 
 %% Optional math functions for plot computations
-% Points on curve idx and its tangent vectors r'(t), drawn at
-% tangent_scale*dt times their length
-    function [x, y, z, dx, dy, dz] = getCurve(idx)
-        t = linspace(0, 2*pi, nPoints);
-        switch idx
-            case 1  % Torus spiral
-                R = 3; a = 1; nTwists = 2;
-                r = @(t) [(R + a*cos(nTwists*t)).*cos(t); ...
-                          (R + a*cos(nTwists*t)).*sin(t); ...
-                          a*sin(nTwists*t)];
-            case 2  % Trefoil knot
-                r = @(t) [sin(t) + 2*sin(2*t); cos(t) - 2*cos(2*t); -sin(3*t)];
-            case 3  % Figure-8 knot
-                r = @(t) [(2 + cos(2*t)).*cos(3*t); (2 + cos(2*t)).*sin(3*t); sin(4*t)];
-            case 4  % Piriform curve
-                a = 1.5;
-                r = @(t) [a*(1 - cos(t)); a*sin(t).*(1 - cos(t)); cos(2*t)];
-        end
-        P = r(t);
-        V = Diff_f(r, t) * tangent_scale * (t(2) - t(1));
-        x = P(1,:);  y = P(2,:);  z = P(3,:);
-        dx = V(1,:); dy = V(2,:); dz = V(3,:);
+% Sample curve idx, set the arrow scale and return fixed cubic axis limits
+% that hold the whole curve
+    function [P, lims] = setupCurve(idx)
+        r = curves{idx};
+        curR = r;
+        tt = linspace(0, 2*pi, nPoints);
+        P = r(tt);
+        lo = min(P, [], 2);  hi = max(P, [], 2);
+        c  = (lo + hi)/2;
+        hw = 0.6*max(hi - lo);                     % half width of the cube (10% padding)
+        lims = c + hw*[-1 1];                      % rows: x, y, z
+        % Longest tangent vector gets arrowFrac of the box
+        maxSpeed   = max(vecnorm(Diff_f(r, tt), 2, 1));
+        arrowScale = arrowFrac*2*hw/maxSpeed;
+    end
+
+% Point and tangent arrow at parameter t on the current curve
+    function [P, V] = pointAndTangent(t)
+        P = curR(t);
+        V = Diff_f(curR, t) * arrowScale;
+    end
+
+% Move the red point and arrow to the slider's t
+    function placeArrow()
+        [P, V] = pointAndTangent(tSlider.Value);
+        set(hpoint, 'XData', P(1), 'YData', P(2), 'ZData', P(3));
+        set(hArrow, 'XData', P(1), 'YData', P(2), 'ZData', P(3), ...
+            'UData', V(1), 'VData', V(2), 'WData', V(3));
     end
 
 %% Make the initial plots
-[x, y, z, dx, dy, dz] = getCurve(curveIdx);
-hLine           = plot3(app.ax, x, y, z, 'b', 'LineWidth', 2);
-hpoint          = plot3(app.ax, x(1), y(1), z(1),'.r','MarkerSize',40);
-hArrow          = quiver3(app.ax, x(1), y(1), z(1), dx(1), dy(1), dz(1), ...
+[Pc, lims] = setupCurve(curveIdx);
+hLine           = plot3(app.ax, Pc(1,:), Pc(2,:), Pc(3,:), 'b', 'LineWidth', 2);
+hpoint          = plot3(app.ax, NaN, NaN, NaN, '.r', 'MarkerSize', 40);
+hArrow          = quiver3(app.ax, NaN, NaN, NaN, NaN, NaN, NaN, ...
     0, 'r', 'LineWidth', 2);
+set(app.ax, 'XLim', lims(1,:), 'YLim', lims(2,:), 'ZLim', lims(3,:))
 title(app.ax, curveNames{curveIdx})
 
 %% Animation state
-frameIdx  = 1;
 isPlaying = false;
 
 animTimer = timer('ExecutionMode', 'fixedRate', ...
-    'Period',       0.05, ...
+    'Period',       framePeriod, ...
+    'BusyMode',     'drop', ...
     'TimerFcn',     @timerStep, ...
     'StopFcn',      @timerStopped);
 
 app.fig.DeleteFcn = @(~,~) cleanupTimer();
 
 %% Build UI
-NumControls = 2;
+NumControls = 3;
 
-btnPlay  = app.addControl('button', 'Play', 1, NumControls, @togglePlay);
+tSlider  = app.addControl('slider', '$t = $', 1, NumControls, @(~,~) placeArrow(), ...
+    'Default', t0, 'Min', 0, 'Max', 2*pi, 'Number_format', 'pi');
+btnPlay  = app.addControl('button', 'Play', 2, NumControls, @togglePlay);
 btnCurve = app.addControl('button', ...
-    ['Curve: ' curveNames{curveIdx}], 2, NumControls, @nextCurve);
+    ['Curve: ' curveNames{curveIdx}], 3, NumControls, @nextCurve);
+
+placeArrow();
 
 %% Functions for UI elements
     function togglePlay(~, ~)
@@ -93,14 +122,13 @@ btnCurve = app.addControl('button', ...
         wasPlaying = isPlaying;
         stopTimer();
 
-        curveIdx = mod(curveIdx, 4) + 1;
-        [x, y, z, dx, dy, dz] = getCurve(curveIdx);
-        frameIdx     = 1;
+        curveIdx = mod(curveIdx, nCurves) + 1;
+        [Pc, lims] = setupCurve(curveIdx);
 
-        set(hLine,  'XData', x,    'YData', y,    'ZData', z);
-        set(hpoint, 'XData', x(1), 'YData', y(1), 'ZData', z(1));
-        set(hArrow, 'XData', x(1), 'YData', y(1), 'ZData', z(1), ...
-            'UData', dx(1), 'VData', dy(1), 'WData', dz(1));
+        set(hLine, 'XData', Pc(1,:), 'YData', Pc(2,:), 'ZData', Pc(3,:));
+        set(app.ax, 'XLim', lims(1,:), 'YLim', lims(2,:), 'ZLim', lims(3,:))
+        app.UpdateUISlider(tSlider, 0);
+        placeArrow();
         title(app.ax, curveNames{curveIdx})
         btnCurve.String = ['Curve: ' curveNames{curveIdx}];
 
@@ -113,10 +141,8 @@ btnCurve = app.addControl('button', ...
 
     function timerStep(~, ~)
         if ~isvalid(app.fig); stopTimer(); return; end
-        frameIdx = mod(frameIdx, nPoints) + 1;
-        set(hpoint, 'XData', x(frameIdx), 'YData', y(frameIdx), 'ZData', z(frameIdx));
-        set(hArrow, 'XData', x(frameIdx), 'YData', y(frameIdx), 'ZData', z(frameIdx), ...
-            'UData', dx(frameIdx), 'VData', dy(frameIdx), 'WData', dz(frameIdx));
+        tSlider.Value = mod(tSlider.Value + 2*pi/nFramesLoop, 2*pi);
+        placeArrow();
     end
 
     function timerStopped(~, ~)
