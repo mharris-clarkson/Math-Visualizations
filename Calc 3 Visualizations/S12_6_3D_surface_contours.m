@@ -14,13 +14,19 @@ close all
 % Adjust these to modify selected math objects below.
 maxRadius  = 8;       % maximum sphere radius (sqrt of max level value)
 n0         = 1;       % initial level
+dx         = 0.1;     % grid spacing for the isosurface
+
+% The function whose level surfaces are drawn, and its LaTeX text. Both
+% the title and the figure name are built from fTeX.
+f    = @(x,y,z) x.^2 + y.^2 + z.^2;
+fTeX = 'x^2+y^2+z^2';
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
 run('setup.m')
 
 %% Build an applet that holds the figure, plot and all UI elements
-app = uiFigure('3D Isosurface of $f(x,y,z) = x^2+y^2+z^2$', 1);
+app = uiFigure(['3D Isosurface of $f(x,y,z) = ' fTeX '$'], 1);
 axis(app.ax, [-maxRadius maxRadius -maxRadius maxRadius -maxRadius maxRadius])
 axis(app.ax, 'equal')
 view(app.ax, 3)
@@ -28,10 +34,9 @@ camlight(app.ax, 'headlight'); lighting(app.ax, 'gouraud')
 title(app.ax, app.fig.Name)
 
 %% Precompute math for updates
-[X, Y, Z] = meshgrid(-maxRadius:0.25:maxRadius, ...
-                     -maxRadius:0.25:maxRadius, ...
-                     -maxRadius:0.25:maxRadius);
-F = X.^2 + Y.^2 + Z.^2;
+g = -maxRadius:dx:maxRadius;
+[X, Y, Z] = meshgrid(g, g, g);
+F = f(X, Y, Z);
 
 %% Make the initial plots
 isoH = patch(app.ax,isosurface(X, Y, Z, F, n0));
@@ -45,7 +50,7 @@ zlim(app.ax, [-maxRadius, maxRadius])
 NumControls = 1;
 
 nSlider = app.addControl('slider', '$f = $', 1, NumControls, @updatePlot, ...
-    'Default', n0, 'Min', 1, 'Max', 64);
+    'Default', n0, 'Min', 1, 'Max', maxRadius^2, 'Step', 1);
 
 updatePlot();
 
@@ -54,6 +59,7 @@ updatePlot();
         n = nSlider.Value;
         s = isosurface(X, Y, Z, F, n);
         set(isoH, 'Vertices', s.vertices, 'Faces', s.faces);
-        title(app.ax, sprintf('Isosurface of $f(x,y,z)=x^2+y^2+z^2$,  $f = %.2f$', n))
+        title(app.ax, sprintf('Isosurface of $f(x,y,z)=%s$,  $f = %g$ (radius $\\sqrt{f} = %.2f$)', fTeX, n, sqrt(n)))
+        drawnow limitrate
     end
 end
