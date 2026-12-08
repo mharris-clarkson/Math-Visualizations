@@ -53,7 +53,7 @@ view(ax, -35, 38)
 axis(ax, 'equal')
 
 %% Optional math functions for plot computations
-[gq, gw] = gaussLegendre(nQuad);
+[gq, gw] = Gauss_Legendre(nQuad);
 Fat  = @(P) [F1(P(1,:),P(2,:),P(3,:)); F2(P(1,:),P(2,:),P(3,:)); F3(P(1,:),P(2,:),P(3,:))];
 
 % Unit upward normal of the surface at parameter points (u, v)
@@ -102,6 +102,11 @@ Fat  = @(P) [F1(P(1,:),P(2,:),P(3,:)); F2(P(1,:),P(2,:),P(3,:)); F3(P(1,:),P(2,:
                 end
             end
         end
+        % Drawing connectivity for this n (the edges of a patch are consecutive)
+        M = (1:nDraw-1).' + (0:ne-1)*nDraw;            % segment start rows of every edge
+        D.S = [M(:), M(:) + 1];                        % line segments
+        D.segInterior = repelem(D.interior, nDraw-1);  % does each segment lie on an interior edge
+        D.Fp = reshape(M, 4*(nDraw-1), []).';          % each patch outline, in order
     end
 
 %% Precompute math for updates
@@ -200,18 +205,8 @@ ax.Position(4) = ax.Position(4) - 0.08;
 drawAll()
 changeN()
 
-% Update while the sliders are dragged
-addlistener(sN, 'ContinuousValueChange', @(src,~) dragN(src));
-addlistener(sGap, 'ContinuousValueChange', @(~,~) drawGeometry());
-
 %% Functions for UI elements
 % n at its max shows the limit n -> infinity
-    function dragN(src)
-        v = round(src.Value);
-        if v ~= src.Value, src.Value = v; end   % whole numbers while dragging
-        changeN()
-    end
-
     function changeN(~, ~)
         n = round(sN.Value);
         if n == nMax
@@ -258,47 +253,35 @@ addlistener(sGap, 'ContinuousValueChange', @(~,~) drawGeometry());
     function drawGeometry()
         if inLimit, return, end
         g  = sGap.Value;
-        ne = numel(D.val);
-        t  = linspace(0, 1, nDraw);
-        Vx = zeros(nDraw*ne, 3);  Cv = zeros(nDraw*ne, 1);
-        arrowP = zeros(ne, 3);    arrowA = zeros(ne, 3);
         aLen = arrowFrac*min(D.du, D.dv);
-        for q = 1:ne
-            c  = D.center(D.patch(q), :);
-            A  = c + (1 - g)*(D.A(q,:) - c);
-            B  = c + (1 - g)*(D.B(q,:) - c);
-            uu = A(1) + t*(B(1) - A(1));
-            vv = A(2) + t*(B(2) - A(2));
-            P  = rS(uu, vv) + lift*unitNormal(uu, vv);
-            rows = (q-1)*nDraw + (1:nDraw);
-            Vx(rows,:) = P.';
-            Cv(rows)   = D.val(q);
-            m  = round(nDraw/2);
-            dP = P(:, m+1) - P(:, m-1);
-            arrowA(q,:) = aLen * dP.' / norm(dP);
-            arrowP(q,:) = P(:, m).' - arrowA(q,:)/2;
-        end
-        segs = (1:nDraw-1).' + (0:ne-1)*nDraw;                 % segment start rows
-        segOwner = repmat(1:ne, nDraw-1, 1);
-        isInt = D.interior(segOwner(:));
-        S = [segs(:), segs(:) + 1];
+        tD = linspace(0, 1, nDraw);
+
+        % Every edge at once: points of each shrunk edge, one column per edge
+        c  = D.center(D.patch, :);
+        Ac = c + (1 - g)*(D.A - c);
+        Bc = c + (1 - g)*(D.B - c);
+        uu = (Ac(:,1) + tD.*(Bc(:,1) - Ac(:,1))).';       % nDraw x ne
+        vv = (Ac(:,2) + tD.*(Bc(:,2) - Ac(:,2))).';
+        uu = uu(:).';  vv = vv(:).';
+        P  = rS(uu, vv) + lift*unitNormal(uu, vv);        % 3 x (nDraw*ne)
+        Vx = P.';
+        Cv = repelem(D.val, nDraw);
+
+        % Arrow at the middle of each edge
+        P3 = reshape(P, 3, nDraw, []);
+        m  = round(nDraw/2);
+        dP = reshape(P3(:,m+1,:) - P3(:,m-1,:), 3, []);
+        arrowA = (aLen * dP ./ vecnorm(dP, 2, 1)).';
+        arrowP = reshape(P3(:,m,:), 3, []).' - arrowA/2;
+
+        S = D.S;  isInt = D.segInterior;
         set(hInt, 'Faces', [], 'Vertices', Vx, 'FaceVertexCData', Cv, 'Faces', S(isInt,:));
         set(hBnd, 'Faces', [], 'Vertices', Vx, 'FaceVertexCData', Cv, 'Faces', S(~isInt,:));
         setQuiver(hArrInt, arrowP(D.interior,:), arrowA(D.interior,:));
         setQuiver(hArrBnd, arrowP(~D.interior,:), arrowA(~D.interior,:));
 
-        % Light fill inside each shrunk patch: its own outline, in order
-        np = size(D.center, 1);
-        Fp = zeros(np, 4*(nDraw-1));
-        for p = 1:np
-            eq = find(D.patch == p);
-            idx = [];
-            for k = eq.'
-                idx = [idx, (k-1)*nDraw + (1:nDraw-1)]; %#ok<AGROW>
-            end
-            Fp(p,:) = idx;
-        end
-        set(hFill, 'Faces', [], 'Vertices', Vx, 'Faces', Fp);
+        % Light fill inside each shrunk patch: its own outline, precomputed per n
+        set(hFill, 'Faces', [], 'Vertices', Vx, 'Faces', D.Fp);
         updateTitle()
     end
 
@@ -347,13 +330,4 @@ else
     set(h, 'XData', P(:,1), 'YData', P(:,2), 'ZData', P(:,3), ...
         'UData', A(:,1), 'VData', A(:,2), 'WData', A(:,3))
 end
-end
-
-function [x, w] = gaussLegendre(n)
-% Gauss-Legendre nodes and weights on [-1, 1] (Golub-Welsch)
-k = 1:n-1;
-beta = k ./ sqrt(4*k.^2 - 1);
-[V, D] = eig(diag(beta, 1) + diag(beta, -1));
-[x, idx] = sort(diag(D));
-w = 2 * V(1, idx).'.^2;
 end
