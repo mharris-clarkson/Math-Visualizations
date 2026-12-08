@@ -23,7 +23,7 @@ tol = 1e-6;                    % hide surfaces this close to degenerate
 run('setup.m')
 app = uiFigure('Spherical Coordinates', 1);
 ax = app.ax(1);
-
+title(ax,'Spherical Coordinates')
 Pretty_Plot(ax)
 axis(ax, 'equal')
 view(ax, 3)
@@ -54,43 +54,43 @@ app.linkMinMax(s5, s6);
 redraw(rhomin, rhomax, thetamin, thetamax, phimin, phimax)
 
 %% Callback
-function updatePlot(~, ~)
-    redraw(s1.Value, s2.Value, s3.Value, s4.Value, s5.Value, s6.Value)
-end
+    function updatePlot(~, ~)
+        redraw(s1.Value, s2.Value, s3.Value, s4.Value, s5.Value, s6.Value)
+    end
 
 %% Main Draw update function.
-function redraw(rmin, rmax, thmin, thmax, pmin, pmax)
-    rho = linspace(rmin, rmax, nrho);
-    th  = linspace(thmin, thmax, nt);
-    ph  = linspace(pmin, pmax, np);
+    function redraw(rmin, rmax, thmin, thmax, pmin, pmax)
+        rho = linspace(rmin, rmax, nrho);
+        th  = linspace(thmin, thmax, nt);
+        ph  = linspace(pmin, pmax, np);
 
-    % Outer & inner spheres (colored by rho)
-    [TH, PH] = meshgrid(th, ph);
-    setSphere(hOut, rmax*ones(size(TH)), TH, PH, rmax*ones(size(TH)))
-    setSphere(hIn,  rmin*ones(size(TH)), TH, PH, rmin*ones(size(TH)))
+        % Outer & inner spheres (colored by rho)
+        [TH, PH] = meshgrid(th, ph);
+        setSphere(hOut, rmax*ones(size(TH)), TH, PH, rmax*ones(size(TH)))
+        setSphere(hIn,  rmin*ones(size(TH)), TH, PH, rmin*ones(size(TH)))
 
-    % Theta walls
-    [R, PH] = meshgrid(rho, ph);
-    setSphere(hTmin, R, thmin*ones(size(R)), PH, R)
-    setSphere(hTmax, R, thmax*ones(size(R)), PH, R)
+        % Theta walls
+        [R, PH] = meshgrid(rho, ph);
+        setSphere(hTmin, R, thmin*ones(size(R)), PH, R)
+        setSphere(hTmax, R, thmax*ones(size(R)), PH, R)
 
-    % Phi walls (cones)
-    [R, TH] = meshgrid(rho, th);
-    setSphere(hPmin, R, TH, pmin*ones(size(R)), R)
-    setSphere(hPmax, R, TH, pmax*ones(size(R)), R)
+        % Phi walls (cones)
+        [R, TH] = meshgrid(rho, th);
+        setSphere(hPmin, R, TH, pmin*ones(size(R)), R)
+        setSphere(hPmax, R, TH, pmax*ones(size(R)), R)
 
-    thetaWalls = abs(thmax - thmin) > tol && abs(thmax - thmin - 2*pi) > tol;
-    set(hOut,  'Visible', onoff(rmax > tol))
-    set(hIn,   'Visible', onoff(rmin > tol))
-    set([hTmin hTmax], 'Visible', onoff(thetaWalls))
-    set(hPmin, 'Visible', onoff(pmin > tol))
-    set(hPmax, 'Visible', onoff(pmax < pi - tol))
-    % Force axis size
-    set(ax,'xlim',[-4,4])
-    set(ax,'ylim',[-4,4])
-    set(ax,'zlim',[-5,5])
-    drawnow limitrate
-end
+        thetaWalls = abs(thmax - thmin) > tol && abs(thmax - thmin - 2*pi) > tol;
+        set(hOut,  'Visible', onoff(rmax > tol))
+        set(hIn,   'Visible', onoff(rmin > tol))
+        set([hTmin hTmax], 'Visible', onoff(thetaWalls))
+        set(hPmin, 'Visible', onoff(pmin > tol))
+        set(hPmax, 'Visible', onoff(pmax < pi - tol))
+
+        xlim(ax,[-4,4])
+        ylim(ax,[-4,4])
+        zlim(ax,[-5,5])
+        drawnow limitrate
+    end
 
 end
 
