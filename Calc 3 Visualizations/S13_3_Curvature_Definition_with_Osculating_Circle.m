@@ -15,6 +15,7 @@ r_fun = curve1;
 
 tlims = [0 2*pi];
 s0 = 0;
+kappaTol = 1e-6;   % below this the curve is straight: no osculating circle
 
 %% Build app
 app = uiFigure('Definition of Curvature ($\kappa$) in 2D',1);
@@ -29,8 +30,7 @@ t_samples = linspace(tlims(1), tlims(2), 10000);
 t_of_s = @(s) interp1(s_samples, t_samples, s, 'linear', 'extrap');
 
 %% Plot curve
-t = linspace(tlims(1), tlims(2), 2000);
-r = r_fun(t);
+r = r_fun(t_samples);
 hCurve = plot(app.ax, r(1,:), r(2,:),'b','LineWidth',2);
 
 %% Initial geometry
@@ -41,9 +41,7 @@ hT = quiver(app.ax,r0(1), r0(2), T(1), T(2), 0, 'r','LineWidth',2);
 hN = quiver(app.ax,r0(1), r0(2), abs(kappa)*N(1), abs(kappa)*N(2), 0, 'm','LineWidth',2);   % dT/ds = kappa*N
 
 theta = linspace(0,2*pi,200);
-xCircle = C(1) + R*cos(theta);
-yCircle = C(2) + R*sin(theta);
-hCircle = plot(app.ax,xCircle, yCircle, 'k--','LineWidth',1.5);
+hCircle = plot(app.ax,NaN, NaN, 'k--','LineWidth',1.5);   % filled by updatePlot_s
 
 legend(app.ax,[hT,hN,hCircle], {'$\vec{T}$','$d\vec{T}/ds$','Osculating Circle'},'FontSize',16);
 
@@ -91,12 +89,15 @@ function updatePlot_s(~,~)
     set(hT,'XData',r0(1),'YData',r0(2),'UData',T(1),'VData',T(2));
     set(hN,'XData',r0(1),'YData',r0(2),'UData',abs(kappa)*N(1),'VData',abs(kappa)*N(2));
 
-    xCircle = C(1) + R*cos(theta);
-    yCircle = C(2) + R*sin(theta);
-    set(hCircle,'XData',xCircle,'YData',yCircle);
+    % Osculating circle (hidden where the curve is straight and R is infinite)
+    if abs(kappa) < kappaTol
+        set(hCircle,'Visible','off');
+    else
+        set(hCircle,'XData',C(1) + R*cos(theta),'YData',C(2) + R*sin(theta),'Visible','on');
+    end
 
     % kappa is the signed 2D curvature; the title shows |dT/ds|
-    title(app.ax, [app.fig.Name, ': $\kappa = |d\vec{T}/ds| = $', num2str(abs(kappa),'%.3f')]);
+    title(app.ax, sprintf('%s: $\\kappa = |d\\vec{T}/ds| = %.3f$', app.fig.Name, abs(kappa)));
 end
 
 function updatePlot_switchCurve(src,~)
