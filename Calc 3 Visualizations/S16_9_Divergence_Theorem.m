@@ -49,7 +49,6 @@ volNt      = 120;             % rays around the circle
 volGamma   = 0.8;             % opacity = |div F|^volGamma
 volOpacity = 0.35;            % overall opacity scale
 volBg      = [0.8 0.8 0.8];   % background behind the ball
-cmapRB     = [linspace(0,1,256)' zeros(256,1) linspace(1,0,256)'];   % blue (sink) to red (source)
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -62,8 +61,7 @@ axL = app.ax(1);  axR = app.ax(2);
 %% Optional math functions for plot computations
 % Divergence of field j with the helper partial derivatives
     function d = divF(j, x, y, z)
-        d = Diffx_f(fields(j).F1, x, y, z) + Diffy_f(fields(j).F2, x, y, z) ...
-          + Diffz_f(fields(j).F3, x, y, z);
+        d = div_f(fields(j).F1, fields(j).F2, fields(j).F3, x, y, z);
     end
 
 % F . n on the sphere of radius rad at unit-sphere points (nx, ny, nz)
@@ -74,8 +72,8 @@ axL = app.ax(1);  axR = app.ax(2);
 
 %% Precompute math for updates
 % Quadrature on the unit ball / unit sphere (R only rescales it)
-[rq, wr] = gaussLegendre(nQuad, 0, 1);
-[pq, wp] = gaussLegendre(nQuad, 0, pi);
+[rq, wr] = Gauss_Legendre(nQuad, 0, 1);
+[pq, wp] = Gauss_Legendre(nQuad, 0, pi);
 tq = (0:2*nQuad-1).' * pi/nQuad;   wt = pi/nQuad;   % periodic: equal weights
 [Rr, Pp, Tt] = ndgrid(rq, pq, tq);
 [Wr, Wp, ~]  = ndgrid(wr, wp, tq);
@@ -86,13 +84,9 @@ Wvol = Wr .* Wp * wt .* Rr.^2 .* sin(Pp);         % rho^2 sin(phi) drho dphi dth
 Usurf = {sin(P2).*cos(T2), sin(P2).*sin(T2), cos(P2)};
 Wsurf = Wp2 * wt .* sin(P2);                      % sin(phi) dphi dtheta
 
-% Volume grid on [-1, 1]^3
-gvU = linspace(-1, 1, volN);
-[xu, yu, zu] = ndgrid(gvU);
-ru = sqrt(xu.^2 + yu.^2 + zu.^2);
-tSteps = linspace(1, -1, volN);       % ray depths, front to back
+% Volume picture: vol is made by Volume_Render_Field when the field or R changes
 volKey = [NaN NaN];                   % [field R] of the last built volume
-Vint = [];  Aint = [];                % interpolants, made by buildVolume
+vol = [];
 volMode = false;
 % The picture is drawn on a camera-facing disk, one ray per grid point
 [rhoV, phiV] = meshgrid(linspace(0, 1, volNr), linspace(0, 2*pi, volNt));
@@ -115,13 +109,20 @@ hSlice = [surf(axL, D1, D2, D0, D0, 'EdgeColor', 'none', 'FaceColor', 'interp'),
 [Tw, Pw] = meshgrid(linspace(0, 2*pi, 25), linspace(0, pi, 13));
 Sw = {sin(Pw).*cos(Tw), sin(Pw).*sin(Tw), cos(Pw)};
 hWire = surf(axL, Sw{:}, 'FaceColor', 'none', 'EdgeColor', [0.3 0.3 0.3], 'EdgeAlpha', 0.4);
-setColor(axL, 1, '$\nabla\cdot\mathbf{F}$')
+cmapB = Pretty_Colormap('balance');          % blue (sink) to red (source)
+colormap(axL, cmapB)
+cbL = colorbar(axL, 'Location', 'eastoutside');   % one colorbar per axes, updated in place
+cbL.Label.Interpreter = 'latex';
+cbL.Label.String = '$\nabla\cdot\mathbf{F}$';
 hVol = surf(axL, 0*aV, 0*aV, 0*aV, zeros([size(aV) 3]), ...
     'EdgeColor', 'none', 'FaceColor', 'interp', 'Visible', 'off');
 
 % ---- Right: the sphere colored by F . n, with normals and F
 hSphere = surf(axR, S1, S2, S3, 0*S3, 'EdgeColor', 'none', 'FaceColor', 'interp', 'FaceAlpha', 0.8);
-setColor(axR, 1, '$\mathbf{F}\cdot\mathbf{n}$')
+colormap(axR, cmapB)
+cbR = colorbar(axR, 'Location', 'eastoutside');
+cbR.Label.Interpreter = 'latex';
+cbR.Label.String = '$\mathbf{F}\cdot\mathbf{n}$';
 hNormal = quiver3(axR, A1, A2, A3, A1, A2, A3, 0, 'k', 'LineWidth', 1.2);
 hField  = quiver3(axR, A1, A2, A3, A1, A2, A3, 0, 'm', 'LineWidth', 1.2);
 legend(axR, [hNormal hField], {'$\mathbf{n}$', '$\mathbf{F}$'}, ...
@@ -150,13 +151,6 @@ addlistener(axL, 'View', 'PostSet', @(~,~) viewChanged());
 updatePlot()
 
 %% Functions for UI elements
-% Centered colormap, colorbar and its LaTeX label
-    function setColor(axh, data, labelStr)
-        cb = Pretty_Color_Centered(axh, data);
-        cb.Label.Interpreter = 'latex';   % before String
-        cb.Label.String = labelStr;
-    end
-
     function selectField(j)
         fieldIdx = j;
         updatePlot()
@@ -165,6 +159,11 @@ updatePlot()
 % Swap the left panel between the slices and the volume picture
     function toggleVolume(~, ~)
         volMode = logical(btnVol.Value);
+        if volMode
+            cbL.Label.String = '$\nabla\cdot\mathbf{F}$ (scaled)';
+        else
+            cbL.Label.String = '$\nabla\cdot\mathbf{F}$';
+        end
         set(hSlice, 'Visible', onoff(~volMode))
         set(hVol,   'Visible', onoff(volMode))
         if volMode
@@ -176,53 +175,23 @@ updatePlot()
     end
 
     function viewChanged()
-        if volMode
+        if volMode && ~isempty(vol)
             renderVolume()
         end
     end
 
 %% Volume picture
-% Scaled div F on the volume grid and its opacity
-    function buildVolume(j, R)
-        D = divF(j, R*xu, R*yu, R*zu);
-        D = D / max(max(abs(D(:))), eps);       % normalize over the cube
-        D(ru > 1) = 0;
-        Abase = (abs(D) .* max(1 - ru, 0)).^volGamma;
-        Vint = griddedInterpolant({gvU, gvU, gvU}, D,     'linear', 'nearest');
-        Aint = griddedInterpolant({gvU, gvU, gvU}, Abase, 'linear', 'nearest');
-        volKey = [j R];
-    end
-
-% Blend color and opacity front to back along one ray per disk point
+% Ray-cast picture of div F on a camera-facing disk, one ray per disk point
     function renderVolume()
         [azd, eld] = view(axL);
-        az = deg2rad(azd);  el = deg2rad(eld);
-        c  = [sin(az)*cos(el), -cos(az)*cos(el), sin(el)];   % toward the camera
-        u  = [cos(az), sin(az), 0];                          % right on screen
-        w  = cross(c, u);                                    % up on screen
-
-        a = aV(:);  b = bV(:);
-        Cacc = zeros(numel(a), 3);
-        Aacc = zeros(numel(a), 1);
-        for t = tSteps
-            px = a*u(1) + b*w(1) + t*c(1);
-            py = a*u(2) + b*w(2) + t*c(2);
-            pz = a*u(3) + b*w(3) + t*c(3);
-            alpha = min(1, volOpacity * Aint(px, py, pz));
-            ci  = round((Vint(px, py, pz) + 1) / 2 * 255) + 1;   % colors span [-1, 1]
-            ci  = min(max(ci, 1), 256);
-            wgt = (1 - Aacc) .* alpha;
-            Cacc = Cacc + wgt .* cmapRB(ci, :);
-            Aacc = Aacc + wgt;
-            if all(Aacc > 0.99), break, end
-        end
-        col = Cacc + (1 - Aacc) .* volBg;      % blend with the background
+        [col, ~, fr] = Volume_Render(vol, deg2rad(azd), deg2rad(eld), aV, bV, ...
+            'Opacity', volOpacity, 'Colormap', cmapB, 'Background', volBg);
 
         R = sR.Value;
-        set(hVol, 'XData', R*(aV*u(1) + bV*w(1)), ...
-                  'YData', R*(aV*u(2) + bV*w(2)), ...
-                  'ZData', R*(aV*u(3) + bV*w(3)), ...
-                  'CData', reshape(col, [size(aV) 3]))
+        set(hVol, 'XData', R*(aV*fr.u(1) + bV*fr.w(1)), ...
+                  'YData', R*(aV*fr.u(2) + bV*fr.w(2)), ...
+                  'ZData', R*(aV*fr.u(3) + bV*fr.w(3)), ...
+                  'CData', col)
         drawnow limitrate
     end
 
@@ -240,13 +209,12 @@ updatePlot()
         set(hWire, 'XData', R*Sw{1}, 'YData', R*Sw{2}, 'ZData', R*Sw{3})
         if volMode
             if ~isequal(volKey, [j R])
-                buildVolume(j, R)
+                vol = Volume_Render_Field(@(x,y,z) divF(j, R*x, R*y, R*z), ...
+                    'N', volN, 'Gamma', volGamma, 'CLim', [-1 1]);
+                volKey = [j R];
             end
             renderVolume()
-            colormap(axL, cmapRB);  clim(axL, [-1 1])
-            cb = colorbar(axL);
-            cb.Label.Interpreter = 'latex';
-            cb.Label.String = '$\nabla\cdot\mathbf{F}$ (scaled)';
+            clim(axL, [-1 1])
             leftName = 'Volume picture of $\nabla\cdot\mathbf{F}$ in the ball $E$';
         else
             dZ = divF(j, R*D1, R*D2, D0);
@@ -255,7 +223,7 @@ updatePlot()
             set(hSlice(1), 'XData', R*D1, 'YData', R*D2, 'ZData', D0,   'CData', dZ)
             set(hSlice(2), 'XData', D0,   'YData', R*D1, 'ZData', R*D2, 'CData', dX)
             set(hSlice(3), 'XData', R*D1, 'YData', D0,   'ZData', R*D2, 'CData', dY)
-            setColor(axL, [dZ(:); dX(:); dY(:)], '$\nabla\cdot\mathbf{F}$')
+            centerClim(axL, [dZ(:); dX(:); dY(:)])
             leftName = '$\nabla\cdot\mathbf{F}$ on three slices of the ball $E$';
         end
         title(axL, {leftName, ...
@@ -263,7 +231,7 @@ updatePlot()
 
         Cs = fluxDensity(j, R, S1, S2, S3);
         set(hSphere, 'XData', R*S1, 'YData', R*S2, 'ZData', R*S3, 'CData', Cs)
-        setColor(axR, Cs, '$\mathbf{F}\cdot\mathbf{n}$')
+        centerClim(axR, Cs)
         title(axR, {['$\mathbf{F} = ' fields(j).name '$'], ...
             sprintf('$\\int\\!\\!\\int_S \\mathbf{F}\\cdot\\mathbf{n}\\,dS = %.4f$', surfInt)})
 
@@ -284,13 +252,11 @@ updatePlot()
 end
 
 %% Stateless helper
-% Gauss-Legendre nodes x and weights w on [a, b] (Golub-Welsch)
-function [x, w] = gaussLegendre(n, a, b)
-k = 1:n-1;
-beta = k ./ sqrt(4*k.^2 - 1);
-[V, D] = eig(diag(beta, 1) + diag(beta, -1));
-[x, idx] = sort(diag(D));
-w = 2 * V(1, idx).'.^2;
-x = (b - a)/2 * x + (a + b)/2;
-w = (b - a)/2 * w;
+% Color limits symmetric about 0 for the data (no colorbar or colormap changes)
+function centerClim(ax, data)
+cmax = max(abs(data(:)));
+if isempty(cmax) || ~isfinite(cmax) || cmax <= 0
+    cmax = 1;
+end
+clim(ax, cmax*[-1 1])
 end
