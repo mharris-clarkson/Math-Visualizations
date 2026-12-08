@@ -17,19 +17,22 @@ dt0 = 0.5;          % starting and largest dt
 
 t_Plot_range = [0, pi-.25];
 Min_dt = 1e-8;      % dt below this counts as 0
+snapTol = 10*Min_dt;  % a slider value this small snaps to the limit dt -> 0 (as in S13_2_Calc_1_derivative)
+axisPad = 0.25;     % padding around the curve in every direction
+nCurve  = 300;      % points on the plotted curve
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates and update ================
 %% Load libraries
 run('setup.m')
 
 %% Build an applet that holds the figure, plot and all UI elements
-app = uiFigure('3D Visualization of the Definition for $\vec r\,''(t)$. Rotate for 3D',1);
+app = uiFigure('Definition for $\vec r\,''(t)$ (2D view; use the button to change to 3D)',1);
 title(app.ax,app.fig.Name)
 
 %% ============== Make the initial plots =================================
 view(app.ax,0,90)
 
-tPlot = linspace(t_Plot_range(1), t_Plot_range(2), 50);
+tPlot = linspace(t_Plot_range(1), t_Plot_range(2), nCurve);
 curve = r(tPlot);
 p1 = r(t0);
 p2 = r(t0 + dt0);
@@ -100,9 +103,9 @@ legend(app.ax,'Curve $\vec r(t)$','$\vec r\,''(t)$','Tangent Line',...
     '$\frac{\vec r(t_0 + \Delta t)-\vec r(t_0)}{\Delta t}$', '$\vec r(t_0 + \Delta t)-\vec r(t_0)$', ...
     'FontSize', 24);
 Pretty_Plot(app.ax);
-xlim(app.ax,[min(curve(1,:))-0.25 max(curve(1,:))+0.25]);
-ylim(app.ax,[min(curve(2,:))-0.1 max(curve(2,:))+0.25]);
-zlim(app.ax,[min(curve(3,:))-0.25 max(curve(3,:))+0.25]);
+xlim(app.ax,[min(curve(1,:))-axisPad max(curve(1,:))+axisPad]);
+ylim(app.ax,[min(curve(2,:))-axisPad max(curve(2,:))+axisPad]);
+zlim(app.ax,[min(curve(3,:))-axisPad max(curve(3,:))+axisPad]);
 
 %% Build UI
 NumControls = 3;
@@ -119,7 +122,7 @@ btn_view = app.addControl('button', 'Change to a 3D view', 3, NumControls,  @upd
 %% Functions for UI elements
 % Snap tiny dt to the end of the slider (the limit dt -> 0)
     function updatePlot_dt(~,~)
-        if abs(dtSlider.Value) < Min_dt*10
+        if abs(dtSlider.Value) < snapTol
             if dtSlider.Max > 0
                 app.UpdateUISlider(dtSlider, dtSlider.Min)
             else
