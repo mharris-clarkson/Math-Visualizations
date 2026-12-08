@@ -18,6 +18,7 @@ Sec_Line_Scale = 1; % half-length of the secant line
 
 t_Plot_range = [-1, 1];
 Min_dt = 1e-8;      % dx below this counts as 0
+snapTol = 10*Min_dt;  % a slider value this small snaps to the limit dx -> 0 (as in S13_2_vector_derivative)
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates and update ================
 %% Load libraries
@@ -26,12 +27,12 @@ run('setup.m')
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure('2D Visualization of the Definition for $f''(x_0)$',1);
 title(app.ax,app.fig.Name)
+view(app.ax,0,90)
 
 %% ============== Make the initial plots =================================
 tPlot = linspace(t_Plot_range(1), t_Plot_range(2), 500);
 curve = r(tPlot);
 p1 = r(t0);
-p2 = r(t0 + dt0);
 
 plot3(app.ax,curve(1,:),curve(2,:),curve(3,:), ...
     'b','LineWidth',2);
@@ -42,22 +43,18 @@ plot3(app.ax,p1(1),p1(2), p1(3),...
     'MarkerFaceColor','k',...
     'LineWidth',2);
 
-Point_R_t0dt = plot3(app.ax,p2(1),p2(2),p2(3), ...
+% The moving objects start as NaN and are filled by updatePlot
+Point_R_t0dt = plot3(app.ax,NaN,NaN,NaN, ...
     'mo','MarkerSize',8,...
     'MarkerFaceColor','m',...
     'LineWidth',2);
 
 % Secant line through (x_0, f(x_0))
-Sec_r_Vec = Diff_f_forward(r,t0,'Dt', dt0);
-m = Sec_r_Vec(2)/Sec_r_Vec(1);
-x_for_sec = p1(1) + Sec_Line_Scale*[-1,1];
-y_for_sec = m*(x_for_sec - p1(1)) + p1(2);
-Sec_Line = plot3(app.ax,x_for_sec,y_for_sec,0*x_for_sec, ...
+Sec_Line = plot3(app.ax,NaN,NaN,NaN, ...
     'r','LineWidth',2);
 
 % Chord from r(t) to r(t + dt)
-Chord_DAT = [p1,p2];
-hChord_Line = plot3(app.ax,Chord_DAT(1,:), Chord_DAT(2,:), Chord_DAT(3,:), ...
+hChord_Line = plot3(app.ax,NaN,NaN,NaN, ...
     'm','LineWidth',2);
 
 % Tangent line
@@ -68,9 +65,9 @@ plot3(app.ax, linePoints(1,:), linePoints(2,:), linePoints(3,:), ...
     'k--','LineWidth',1);
 
 % dx and dy legs
-hdx_Line = plot3(app.ax,Chord_DAT(1,:), [1,1]*Chord_DAT(2,2), Chord_DAT(3,:), ...
+hdx_Line = plot3(app.ax,NaN,NaN,NaN, ...
     'g','LineWidth',2);
-hdy_Line = plot3(app.ax,[1,1]*p1(1), Chord_DAT(2,:), Chord_DAT(3,:), ...
+hdy_Line = plot3(app.ax,[1,1]*p1(1),NaN(1,2),NaN(1,2), ...
     '--g','LineWidth',2);
 
 %% Plot elements are done - Make pretty
@@ -98,7 +95,7 @@ updatePlot()
 %% Functions for UI elements
 % Snap tiny dx to the end of the slider (the limit dx -> 0)
     function updatePlot_dt(~,~)
-        if abs(dtSlider.Value) < Min_dt*1e2
+        if abs(dtSlider.Value) < snapTol
             if dtSlider.Max > 0
                 app.UpdateUISlider(dtSlider, dtSlider.Min)
             else
@@ -125,15 +122,15 @@ updatePlot()
         p2 = r(t0 + dt);
         set(Point_R_t0dt,'XData',p2(1),'YData',p2(2),'ZData',p2(3));
 
+        % Secant line through p1 along the difference quotient (any slope,
+        % including vertical), with half-length Sec_Line_Scale
         Sec_r_Vec = Diff_f_forward(r,t0,'Dt', dt);
-        m = Sec_r_Vec(2)/Sec_r_Vec(1);
-        y_for_sec = m*(x_for_sec - p1(1)) + p1(2);
-        set(Sec_Line,'xdata',x_for_sec,'ydata',y_for_sec);
+        secPts = p1(:) + Sec_Line_Scale*Sec_r_Vec(:)/norm(Sec_r_Vec) * [-1 1];
+        set(Sec_Line,'XData',secPts(1,:),'YData',secPts(2,:),'ZData',secPts(3,:));
 
         Chord_DAT = [p1, p2];
-        set(hChord_Line,'xdata',Chord_DAT(1,:),'ydata',Chord_DAT(2,:));
-        set(hdx_Line,'xdata',Chord_DAT(1,:),'ydata',[1,1]*Chord_DAT(2,2));
-        set(hdy_Line,'ydata',Chord_DAT(2,:));
+        set(hChord_Line,'XData',Chord_DAT(1,:),'YData',Chord_DAT(2,:),'ZData',Chord_DAT(3,:));
+        set(hdx_Line,'XData',Chord_DAT(1,:),'YData',[1,1]*Chord_DAT(2,2),'ZData',Chord_DAT(3,:));
+        set(hdy_Line,'YData',Chord_DAT(2,:),'ZData',Chord_DAT(3,:));
     end
 end
- 
