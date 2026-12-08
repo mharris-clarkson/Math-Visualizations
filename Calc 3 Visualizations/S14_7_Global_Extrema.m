@@ -6,13 +6,18 @@ function S14_7_Global_Extrema()
 %   1) Interior:   points where grad f = 0                 (a 2D problem)
 %   2) Edge A:     critical points of f(x,0),   -1 <= x <= 1      (a 1D problem!)
 %   3) Arc  B:     critical points of f(cos t, sin t),  0 <= t <= pi  (a 1D problem!)
-%   4) Corners:    (-1,0) and (1,0), the endpoints of both 1D problems
+%   4) Corners:    the endpoints of the two 1D problems, (-1,0) and (1,0)
 % The largest / smallest value among all of these candidates is the absolute
 % max / min.
 %
+% ASSUMPTION: the region is this half disk (unit radius, y >= 0). f can be
+% changed freely, but the region itself is built into the parametrizations
+% of Edge A (xEdge) and Arc B (tArc), the interior test and the 3D view.
+%
 % Two views: the 3D graph of f over D (the region D is shaded on the floor),
-% and the boundary "unrolled" into one variable s, where f is just a 1D function.
-% Buttons jump between the absolute max and min, or step through every candidate.
+% and the boundary "unrolled" into one variable s, where f is just a 1D
+% function. Buttons jump between the absolute max and min, or step through
+% every candidate.
 %
 %% Author Info
 %
@@ -27,16 +32,18 @@ close all
 % boundary. Any f(x,y) written with elementwise operators (.*  ./  .^) works.
 f = @(x,y) -0.5*x - x.^2 + 2*x.*y - 2*y.^2 + x.^3;
 
-nStart = 5;       % Newton starting points per direction (interior search)
+nStart = 9;       % Newton starting points per direction (interior search)
 nS     = 2001;    % samples per boundary piece when searching for f' = 0
 nPlot  = 200;     % boundary plot resolution
+xEdge  = [-1 1];  % Edge A:  (x, 0) for x in xEdge
+tArc   = [0 pi];  % Arc B:   (cos t, sin t) for t in tArc
 
 colEdge   = [0.10 0.40 0.90];   % Edge A (y = 0):   blue
 colArc    = [0.10 0.65 0.30];   % Arc B (circle):   green
 colCorner = [0.70 0.10 0.70];   % corners:          purple
 
 %% Automatically find and rank every candidate point
-C = findCandidates(f, nStart, nS);
+C = findCandidates(f, nStart, nS, xEdge, tArc);
 cx = [C.x];  cy = [C.y];  ctype = {C.type};  cnote = {C.note};
 cf = f(cx, cy);
 [cf, order] = sort(cf);                       % ascending: first = abs min, last = abs max
@@ -49,7 +56,7 @@ Xr = R.*cos(T);  Yr = R.*sin(T);  Fr = f(Xr, Yr);
 fmin = min([Fr(:); cf(:)]);  fmax = max([Fr(:); cf(:)]);
 zFloor = fmin - 0.15*(fmax - fmin);
 
-xb = linspace(-1, 1, nPlot);   tb = linspace(0, pi, nPlot);
+xb = linspace(xEdge(1), xEdge(2), nPlot);   tb = linspace(tArc(1), tArc(2), nPlot);
 fA = f(xb, 0*xb);              fB = f(cos(tb), sin(tb));
 types = {'interior', 'edge', 'arc', 'corner'};
 mk = {'o', 's', '^', 'd'};
@@ -62,7 +69,7 @@ ax2 = app.ax(1);  ax3 = app.ax(2);
 
 %% View 1: the 3D graph of f over D, with the boundary curves lifted onto it
 surf(ax2, Xr, Yr, Fr, 'EdgeColor', 'none', 'FaceAlpha', 0.9);
-colormap(ax2, 'turbo'); clim(ax2, [fmin fmax])
+colormap(ax2, Pretty_Colormap('thermal')); clim(ax2, [fmin fmax])
 qi = 1:nPlot-1;  qf = [qi; qi+1; nPlot+qi+1; nPlot+qi].';     % quad strip faces
 patch(ax2, 'Faces', qf, 'Vertices', [xb(:) 0*xb(:) fA(:); xb(:) 0*xb(:) zFloor*ones(nPlot,1)], ...
     'FaceColor', colEdge, 'FaceAlpha', 0.25, 'EdgeColor', 'none');
@@ -75,7 +82,8 @@ fill3(ax2, [xb cos(tb)], [0*xb sin(tb)], zFloor*ones(1, 2*nPlot), [0.85 0.85 0.8
 text(ax2, 0, 0.3, zFloor, 'Region D', 'HorizontalAlignment', 'center', 'FontWeight', 'bold')
 text(ax2, 0, -0.08, zFloor, 'Edge A (1D)', 'Color', colEdge, 'HorizontalAlignment', 'center', 'FontWeight', 'bold')
 text(ax2, 0, 1.08, zFloor, 'Arc B (1D)', 'Color', colArc, 'HorizontalAlignment', 'center', 'FontWeight', 'bold')
-xlabel(ax2, 'x'); ylabel(ax2, 'y'); zlabel(ax2, 'z = f(x,y)')
+Pretty_Plot(ax2)
+zlabel(ax2, '$z = f(x,y)$')
 view(ax2, -120, 28); xlim(ax2, [-1.1 1.1]); ylim(ax2, [-0.1 1.1]); zlim(ax2, [zFloor, fmax + 0.05*(fmax - fmin)])
 pbaspect(ax2, [2 1.1 1])
 
@@ -84,26 +92,24 @@ pbaspect(ax2, [2 1.1 1])
 hEdgeL(2) = plot(ax3, xb + 1, fA, 'Color', colEdge, 'LineWidth', 3);
 hArcL(2)  = plot(ax3, 2 + tb, fB, 'Color', colArc, 'LineWidth', 3);
 xline(ax3, 2, 'k:');
-set(ax3, 'XTick', [0 2 2+pi], 'XTickLabel', {'(-1,0)', '(1,0)', '(-1,0)'})
+set(ax3, 'XTick', [0 2 2+pi], 'XTickLabel', {'$(-1,0)$', '$(1,0)$', '$(-1,0)$'})
 xlim(ax3, [-0.1 2+pi+0.1])
 pad = 0.12*(max([fA fB]) - min([fA fB]));
 ylim(ax3, [min([fA fB]) - pad, max([fA fB]) + pad])
-xlabel(ax3, 's = position along the boundary:  Edge A, then Arc B')
-ylabel(ax3, 'f on the boundary')
+xlabel(ax3, '$s$ = position along the boundary:  Edge A, then Arc B')
+ylabel(ax3, '$f$ on the boundary')
 text(ax3, 1, max([fA fB]) + 0.5*pad, 'Edge A', 'Color', colEdge, 'HorizontalAlignment', 'center', 'FontWeight', 'bold')
 text(ax3, 2 + pi/2, max([fA fB]) + 0.5*pad, 'Arc B', 'Color', colArc, 'HorizontalAlignment', 'center', 'FontWeight', 'bold')
 
 %% Candidate markers in both views (one object per marker type)
-for q = 1:4
-    m = strcmp(ctype, types{q});
-    plot3(ax2, cx(m), cy(m), cf(m), mk{q}, 'MarkerFaceColor', fc{q}, 'MarkerEdgeColor', 'w', 'MarkerSize', 11, 'LineStyle', 'none');
-    if q > 1                       % boundary candidates also appear on the 1D graph
-        sx = []; sy = [];
-        for k = find(m)
-            s = bdryS(cx(k), cy(k), ctype{k});
-            sx = [sx, s];  sy = [sy, repmat(cf(k), 1, numel(s))]; %#ok<AGROW>
-        end
-        plot(ax3, sx, sy, mk{q}, 'MarkerFaceColor', fc{q}, 'MarkerEdgeColor', 'w', 'MarkerSize', 11, 'LineStyle', 'none');
+for iType = 1:4
+    m = strcmp(ctype, types{iType});
+    plot3(ax2, cx(m), cy(m), cf(m), mk{iType}, 'MarkerFaceColor', fc{iType}, 'MarkerEdgeColor', 'w', 'MarkerSize', 11, 'LineStyle', 'none');
+    if iType > 1                       % boundary candidates also appear on the 1D graph
+        sc = arrayfun(@(k) bdryS(cx(k), cy(k), ctype{k}), find(m), 'UniformOutput', false);
+        sx = [sc{:}];
+        sy = repelem(cf(m), cellfun(@numel, sc));
+        plot(ax3, sx, sy, mk{iType}, 'MarkerFaceColor', fc{iType}, 'MarkerEdgeColor', 'w', 'MarkerSize', 11, 'LineStyle', 'none');
     end
 end
 
@@ -164,7 +170,7 @@ end
 % Stateless helpers
 % ========================================================================
 
-function C = findCandidates(f, nStart, nS)
+function C = findCandidates(f, nStart, nS, xEdge, tArc)
 % All candidates for the absolute extrema of f on the half disk, found numerically.
 fx = @(x,y) Diffx_f(f, x, y);
 fy = @(x,y) Diffy_f(f, x, y);
@@ -174,7 +180,8 @@ C = struct('x', {}, 'y', {}, 'type', {}, 'note', {});
 warnState = warning('off', 'MATLAB:singularMatrix');
 warning('off', 'MATLAB:nearlySingularMatrix')
 [X0, Y0] = meshgrid(linspace(-0.8, 0.8, nStart), linspace(0.15, 0.85, nStart));
-found = zeros(0, 2);
+found = NaN(numel(X0), 2);   % preallocated: one row per converged start
+nFound = 0;
 for k = 1:numel(X0)
     v = [X0(k); Y0(k)];
     if v'*v >= 1, continue, end
@@ -186,11 +193,13 @@ for k = 1:numel(X0)
     end
     if all(isfinite(v)) && norm([fx(v(1), v(2)); fy(v(1), v(2))]) < 1e-6 ...
             && v(2) > 1e-6 && v'*v < 1 - 1e-6 ...
-            && (isempty(found) || all(vecnorm(found - v', 2, 2) > 1e-4))
-        found(end+1, :) = v'; %#ok<AGROW>
+            && all(vecnorm(found(1:nFound, :) - v', 2, 2) > 1e-4)
+        nFound = nFound + 1;
+        found(nFound, :) = v';
     end
 end
 warning(warnState)
+found = found(1:nFound, :);
 for k = 1:size(found, 1)
     C(end+1) = struct('x', found(k,1), 'y', found(k,2), 'type', 'interior', ...
         'note', ['interior critical point (grad f = 0): ' classify(hessAt(f, found(k,1), found(k,2)))]); %#ok<AGROW>
@@ -198,7 +207,7 @@ end
 
 % 2) Edge A (y = 0): 1D problem g(x) = f(x,0); look for sign changes of g'(x)
 dg = @(x) Diff_f(@(s) f(s, 0*s), x);
-xs = linspace(-1, 1, nS);  d = dg(xs);
+xs = linspace(xEdge(1), xEdge(2), nS);  d = dg(xs);
 for i = find(d(1:end-1).*d(2:end) < 0)
     x = fzero(dg, [xs(i) xs(i+1)]);
     C(end+1) = struct('x', x, 'y', 0, 'type', 'edge', ...
@@ -207,16 +216,21 @@ end
 
 % 3) Arc B: 1D problem g(t) = f(cos t, sin t), 0 <= t <= pi
 dg = @(t) Diff_f(@(s) f(cos(s), sin(s)), t);
-ts = linspace(0, pi, nS);  d = dg(ts);
+ts = linspace(tArc(1), tArc(2), nS);  d = dg(ts);
 for i = find(d(1:end-1).*d(2:end) < 0)
     t = fzero(dg, [ts(i) ts(i+1)]);
     C(end+1) = struct('x', cos(t), 'y', sin(t), 'type', 'arc', ...
         'note', 'critical point of the 1D function f(cos t, sin t) along Arc B'); %#ok<AGROW>
 end
 
-% 4) Corners: the endpoints of both 1D problems
-C(end+1) = struct('x', -1, 'y', 0, 'type', 'corner', 'note', 'corner (-1,0): endpoint of both 1D problems');
-C(end+1) = struct('x',  1, 'y', 0, 'type', 'corner', 'note', 'corner (1,0): endpoint of both 1D problems');
+% 4) Corners: the endpoints of both 1D problems (shared endpoints counted once)
+ends = [xEdge(:), [0; 0]; cos(tArc(:)), sin(tArc(:))];
+ends(abs(ends) < 1e-12) = 0;
+ends = uniquetol(ends, 1e-9, 'ByRows', true);
+for k = 1:size(ends, 1)
+    C(end+1) = struct('x', ends(k,1), 'y', ends(k,2), 'type', 'corner', ...
+        'note', sprintf('corner (%g,%g): endpoint of the 1D problems', ends(k,1), ends(k,2))); %#ok<AGROW>
+end
 end
 
 function H = hessAt(f, x, y)
