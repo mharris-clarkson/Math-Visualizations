@@ -24,13 +24,18 @@ xlims = [-1, 1]; Nx = 80;
 ylims = [-1, 1]; Ny = 25;
 
 NyHighRes = 500;   % resolution of the red curve / green area on the far wall
+NxHighRes = 1000;  % x samples used to integrate that curve
+
+titleIdea  = 'Iterated Integral Idea';
+titleGreen = 'Iterated integral is the green area';
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
 app = uiFigure('Interactive Double Integral Definition', 1);
 axis(app.ax, 'equal')
 view(app.ax, 3)
-title(app.ax, 'Iterated Integral Idea')
+title(app.ax, titleIdea)
+zlabel(app.ax, '$f(x,y)$')
 
 %% Precompute math
 xvec = linspace(xlims(1), xlims(2), Nx);
@@ -43,10 +48,10 @@ Z = f(X, Y);
 % Zint(j,i) = running integral along x up to xvec(i) at yvec(j)
 Zint = [zeros(Ny, 1), cumsum(Z(:, 2:end), 2)*dx];
 
-% Full inner integral g(y) on a fine y grid (same sum as Zint)
+% Full inner integral g(y) = int f(x,y) dx evaluated directly on a fine grid
 yvecHigh    = linspace(ylims(1), ylims(2), NyHighRes);
-fInterpAll  = interp1(yvec, Z, yvecHigh, 'spline');   % NyHighRes x Nx
-gHigh       = sum(fInterpAll(:, 2:end), 2)*dx;
+[XH, YH]    = meshgrid(linspace(xlims(1), xlims(2), NxHighRes), yvecHigh);
+gHigh       = trapz(XH(1,:), f(XH, YH), 2);          % NyHighRes x 1
 zPlaneMax   = max(gHigh);
 
 %% Static graphics
@@ -111,9 +116,9 @@ function toggleGreenArea(~, ~)
     set(hGreenArea, 'Visible', onoff(tf))
     btnGreen.String = toggleLabel(tf, 'Green Area');
     if tf
-        title(app.ax, 'Iterated integral is the green area')
+        title(app.ax, titleGreen)
     else
-        title(app.ax, 'Iterated Integral Idea')
+        title(app.ax, titleIdea)
     end
 end
 
