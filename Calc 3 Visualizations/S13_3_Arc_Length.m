@@ -23,10 +23,10 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-x = @(t) cos(2*t);
-y = @(t) sin(2*t);
-z = @(t) t.^2/(4*pi);
-tlims    = [0 4*pi];
+x = @(t) cos(2*t).*(2*pi-t+1)/(2*pi);
+y = @(t) sin(2*t).*(2*pi-t+1)/(2*pi);
+z = @(t) t;
+tlims    = [0 2*pi];
 nPoints0 = 2;       % starting number of chain points
 nMax     = 100;     % slider end, shown as n -> infinity
 nFine    = 1000;    % samples for the smooth curve, |r'(t)| and s(t)
