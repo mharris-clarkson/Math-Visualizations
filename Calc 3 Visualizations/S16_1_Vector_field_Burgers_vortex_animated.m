@@ -58,7 +58,8 @@ title(app.ax,app.fig.Name)
 quiver3(app.ax, x, y, z, u*scaleFactor, v*scaleFactor, w*scaleFactor, ...
     'LineWidth', 1.2, 'Color', 'k', 'AutoScale', 'off');
 
-% Initial particle positions
+% Initial particle positions (fixed seed so the seeds are repeatable)
+rng(1)
 theta  = 2*pi*rand(N,1);
 radius = 1.5 + 0.2*randn(N,1);
 
@@ -70,12 +71,16 @@ pz = 0.5 + 0.5*randn(N,1);
 % Particle paths: column k holds the positions at time (k-1)*dt
 PX = zeros(N, Nt+1);  PY = PX;  PZ = PX;
 PX(:,1) = px;  PY(:,1) = py;  PZ(:,1) = pz;
+% Classical RK4 step for all particles at once (the field is steady)
 for k = 1:Nt
-    [up, vp, wp] = vel(px, py, pz);
+    [k1x, k1y, k1z] = vel(px, py, pz);
+    [k2x, k2y, k2z] = vel(px + dt/2*k1x, py + dt/2*k1y, pz + dt/2*k1z);
+    [k3x, k3y, k3z] = vel(px + dt/2*k2x, py + dt/2*k2y, pz + dt/2*k2z);
+    [k4x, k4y, k4z] = vel(px + dt*k3x, py + dt*k3y, pz + dt*k3z);
 
-    px = px + up*dt;
-    py = py + vp*dt;
-    pz = pz + wp*dt;
+    px = px + dt/6*(k1x + 2*k2x + 2*k3x + k4x);
+    py = py + dt/6*(k1y + 2*k2y + 2*k3y + k4y);
+    pz = pz + dt/6*(k1z + 2*k2z + 2*k3z + k4z);
 
     PX(:,k+1) = px;
     PY(:,k+1) = py;
