@@ -7,7 +7,10 @@ function S16_7_Surface_Normal_Orientation()
 %  what makes the surface orientable.
 %    x0, y0 sliders     - move the point
 %    Orientation button - swap between the upward normal (blue) and the
-%                         downward normal -n (red)
+%                         downward normal -n (red); the other choice is
+%                         shown as a faint arrow
+%  The faint arrows on a grid show the whole normal field n(x,y) of the
+%  chosen orientation, so it is clear that one continuous choice exists.
 %
 %% Author Info
 %
@@ -27,6 +30,8 @@ xlims = [-2 2]; ylims = [-2 2];
 res      = 100;           % grid points per side for the surface
 arrowLen = 0.75;          % length of the normal arrow
 nRay     = 400;           % samples along the mouse ray when dragging
+nGrid    = 9;             % faint normals per side showing the whole field
+gridLen  = 0.5;           % length of the faint normals
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -37,11 +42,11 @@ app = uiFigure('Surface normal and orientation', 1);
 ax  = app.ax(1);
 
 %% Optional math functions for plot computations
-% Unit normal n = <-f_x, -f_y, 1>/|.|
+% Unit normal n = <-f_x, -f_y, 1>/|.| of the chosen orientation, one row per
+% point (x and y may be arrays)
     function nv = computeNormal(x, y)
-        g  = Grad_f(f, [x; y]);
-        nv = [-g(1), -g(2), 1];
-        nv = orientation * nv / norm(nv);
+        nv = [-Diffx_f(f, x(:), y(:)), -Diffy_f(f, x(:), y(:)), ones(numel(x), 1)];
+        nv = orientation * nv ./ vecnorm(nv, 2, 2);
     end
 
 %% Make the initial plots
@@ -57,7 +62,18 @@ Pretty_Color_Centered(ax, Z, 'colorbar', 'off');
 ptHandle = plot3(ax, x0, y0, f(x0,y0), 'ro', ...
     'MarkerSize', 10, 'LineWidth', 2, 'MarkerFaceColor', 'r');
 
+% Faint normals on a grid: the whole field n(x,y)
+[XG, YG] = meshgrid(linspace(xlims(1), xlims(2), nGrid), linspace(ylims(1), ylims(2), nGrid));
+nG = computeNormal(XG, YG);
+fieldHandle = quiver3(ax, XG(:), YG(:), f(XG(:), YG(:)), ...
+    gridLen*nG(:,1), gridLen*nG(:,2), gridLen*nG(:,3), 0, ...
+    'Color', [0.6 0.7 1], 'LineWidth', 0.8);
+
 n = computeNormal(x0, y0);
+% The opposite normal -n, faint
+ghostHandle = quiver3(ax, x0, y0, f(x0,y0), ...
+    -arrowLen*n(1), -arrowLen*n(2), -arrowLen*n(3), 0, ...
+    'LineWidth', 1, 'MaxHeadSize', 2, 'Color', [1 0.7 0.7], 'LineStyle', '--');
 normalHandle = quiver3(ax, x0, y0, f(x0,y0), ...
     arrowLen*n(1), arrowLen*n(2), arrowLen*n(3), 0, ...
     'LineWidth', 2, 'MaxHeadSize', 2, 'Color', 'b');
@@ -108,19 +124,27 @@ updatePlot()
         n  = computeNormal(x0, y0);
 
         if orientation == 1
-            col = 'b';
+            col = 'b';  colField = [0.6 0.7 1];  colGhost = [1 0.7 0.7];
             name = 'Upward';
         else
-            col = 'r';
+            col = 'r';  colField = [1 0.7 0.7];  colGhost = [0.6 0.7 1];
             name = 'Downward';
         end
+        nG = computeNormal(XG, YG);
+        set(fieldHandle, 'UData', gridLen*nG(:,1), 'VData', gridLen*nG(:,2), ...
+            'WData', gridLen*nG(:,3), 'Color', colField);
+        set(ghostHandle, 'XData', x0, 'YData', y0, 'ZData', z0, ...
+            'UData', -arrowLen*n(1), 'VData', -arrowLen*n(2), 'WData', -arrowLen*n(3), ...
+            'Color', colGhost);
 
         set(ptHandle, 'XData', x0, 'YData', y0, 'ZData', z0);
         set(normalHandle, 'XData', x0, 'YData', y0, 'ZData', z0, ...
             'UData', arrowLen*n(1), 'VData', arrowLen*n(2), 'WData', arrowLen*n(3), ...
             'Color', col);
-        title(ax, sprintf('%s unit normal at $(%.2f, %.2f, %.2f)$: $\\mathbf{n} = \\langle %.2f, %.2f, %.2f \\rangle$', ...
-            name, x0, y0, z0, n(1), n(2), n(3)))
+        title(ax, {sprintf('%s unit normal at $(%.2f, %.2f, %.2f)$: $\\mathbf{n} = \\langle %.2f, %.2f, %.2f \\rangle$', ...
+            name, x0, y0, z0, n(1), n(2), n(3)), ...
+            sprintf('$S$ is orientable: the %s normal field is continuous on all of $S$', lower(name)), ...
+            'Click or drag on the surface to move the red point'})
     end
 
 end
