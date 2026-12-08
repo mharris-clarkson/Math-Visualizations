@@ -1,8 +1,8 @@
 function S16_3_FTC_spline_interactive()
 %% Fundamental Theorem of Calculus for line integrals, with a path you can reshape.
 %
-%  Potential:  f(x,y) = x^2/2 + y^2/3
-%  Field:      F = grad f = [ x, 2y/3 ]
+%  Potential:  f(x,y) = x^2/2 + y^2/3 (any elementwise f works)
+%  Field:      F = grad f (computed numerically with Grad_f)
 %
 %  Two paths go from A to B. Path 1 is the straight segment and Path 2 is a
 %  spline through control points that you can drag.
@@ -28,11 +28,11 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-% Potential f and its gradient field F = [Fx, Fy].
-% If you change f also update the formula in the surface title below.
+% Potential f; the field F = grad f = [Fx, Fy] is computed from it
+% (Diffx_f / Diffy_f, the same differences Grad_f uses).
 f  = @(x,y) x.^2/2 + y.^2/3;
-Fx = @(x,y) x;
-Fy = @(x,y) 2*y/3;
+Fx = @(x,y) Diffx_f(f, x, y);
+Fy = @(x,y) Diffy_f(f, x, y);
 
 % End points of the paths
 A = [-1, 0];
@@ -49,6 +49,11 @@ NFINE = 1000; % points used along each path
 C1 = [0.10 0.25 0.80]; % Path 1
 C2 = [0.80 0.10 0.10]; % Path 2
 CG = [0.00 0.60 0.20]; % Fundamental Theorem highlight
+
+% Plot window around the paths (the control points can be dragged anywhere in it)
+winPad    = 0.35;   % padding as a fraction of the larger extent of A, B and the control points
+arrowInset = 0.08;  % field arrows start this fraction of the window in
+surfInset  = 0.30;  % the surface is drawn on the window shrunk by this fraction of the padding
 
 % Light, neutral colormap for the potential surface
 surfMap = [linspace(0.96, 0.50, 256)', linspace(0.97, 0.55, 256)', linspace(0.99, 0.66, 256)'];
@@ -69,29 +74,15 @@ axF = app.ax(1); % field and paths in the xy-plane
 axS = app.ax(2); % potential surface
 axB = app.ax(3); % areas under F . dr/dsigma
 
-% Dragging the control points should not pan or zoom the plot
-disableDefaultInteractivity(axF)
-axF.Toolbar = [];
-
 %% Optional math functions for plot computations
-% Catmull-Rom spline through the points pts (one point per row) with about N samples in total
-    function [px, py] = CR(pts, N)
-        p  = [2*pts(1,:) - pts(2,:); pts; 2*pts(end,:) - pts(end-1,:)];
-        M  = size(p,1) - 3;
-        nS = max(2, round(N/M));
-        px = [];
-        py = [];
-        for s = 1:M
-            p0 = p(s,:); p1 = p(s+1,:); p2 = p(s+2,:); p3 = p(s+3,:);
-            tv = linspace(0, 1, nS + 1);
-            if s < M
-                tv(end) = []; % the next segment starts here
-            end
-            t2 = tv.^2;
-            t3 = tv.^3;
-            px = [px, .5*(2*p1(1) + (-p0(1)+p2(1))*tv + (2*p0(1)-5*p1(1)+4*p2(1)-p3(1)).*t2 + (-p0(1)+3*p1(1)-3*p2(1)+p3(1)).*t3)]; %#ok<AGROW>
-            py = [py, .5*(2*p1(2) + (-p0(2)+p2(2))*tv + (2*p0(2)-5*p1(2)+4*p2(2)-p3(2)).*t2 + (-p0(2)+3*p1(2)-3*p2(2)+p3(2)).*t3)]; %#ok<AGROW>
-        end
+% Cubic spline through the points pts (one point per row), chord-length
+% parameterization, N samples (columns of the result are x and y)
+    function [px, py] = splinePath(pts, N)
+        d  = max(hypot(diff(pts(:,1)), diff(pts(:,2))), 1e-6);   % avoid repeated knots
+        tp = [0; cumsum(d)];
+        tq = linspace(0, tp(end), N);
+        px = spline(tp, pts(:,1), tq);
+        py = spline(tp, pts(:,2), tq);
     end
 
 % Pieces of the line integral along a path given by points (px,py):
@@ -113,7 +104,8 @@ axF.Toolbar = [];
         mx = mx(keep);
         my = my(keep);
         dsigma = ds/sum(ds);
-        dw = Fx(mx,my).*dx + Fy(mx,my).*dy;
+        [fxm, fym] = Grad_f(f, mx, my);
+        dw = fxm.*dx + fym.*dy;
         ft = dw./dsigma;
         sEdge = [0; cumsum(dsigma)];
         sMid  = 0.5*(sEdge(1:end-1) + sEdge(2:end));
@@ -138,16 +130,14 @@ FTC_val = fB - fA;
 
 % Exact values as LaTeX strings: symbolic if available, else nearest fractions
 useSym = license('test', 'Symbolic_Toolbox') && ~isempty(ver('symbolic'));
-isGradient = false;
+fLatex = '';
 if useSym
-    % The Fundamental Theorem needs F = grad f. Check it symbolically.
+    % F = grad f by construction, so the exact gradient comes from f itself
     symX = sym('x', 'real');
     symY = sym('y', 'real');
     symT = sym('t', 'real');
-    gradDiff = simplify(gradient(f(symX,symY), [symX, symY]) - [Fx(symX,symY); Fy(symX,symY)]);
-    isGradient = all(isAlways(gradDiff == 0));
-end
-if useSym && isGradient
+    symF = gradient(f(symX,symY), [symX, symY]);
+    fLatex = latex(f(symX,symY));
     symA = sym(A);
     symB = sym(B);
     symfA = f(symA(1), symA(2));
@@ -156,7 +146,8 @@ if useSym && isGradient
     % Path 1: integrate F . dr directly along the straight segment
     symx1 = symA(1) + symT*(symB(1) - symA(1));
     symy1 = symA(2) + symT*(symB(2) - symA(2));
-    symI1 = int(Fx(symx1,symy1)*diff(symx1,symT) + Fy(symx1,symy1)*diff(symy1,symT), symT, 0, 1);
+    symI1 = int(subs(symF(1), [symX symY], [symx1 symy1])*diff(symx1,symT) + ...
+                subs(symF(2), [symX symY], [symx1 symy1])*diff(symy1,symT), symT, 0, 1);
     % Path 2: any path from A to B gives f(B) - f(A) since F = grad f
     fAstr  = latex(symfA);
     fBstr  = latex(symfB);
@@ -164,6 +155,8 @@ if useSym && isGradient
     I1str  = latex(simplify(symI1));
     I2str  = FTCstr;
 else
+    % no symbolic toolbox: show the function text itself, e.g. x.^2/2 + y.^2/3
+    fLatex = strrep(regexprep(func2str(f), '^@\([^)]*\)', ''), '.', '');
     fAstr  = ratLatex(fA);
     fBstr  = ratLatex(fB);
     FTCstr = ratLatex(FTC_val);
@@ -177,10 +170,8 @@ p1x = A(1) + t1*(B(1) - A(1));
 p1y = A(2) + t1*(B(2) - A(2));
 [sE1, sM1, ft1] = pathTerms(p1x, p1y);
 
-dragging = 0; % index of the control point being dragged (0 = none)
-
 %% ---- Left panel: field and paths ----
-hField = gobjects(0); % drawn by buildField
+hField = gobjects(0); % drawn by buildField (Field_Arrows_On_Screen)
 plot(axF, A(1), A(2), 'ks', 'MarkerFaceColor', 'k', 'MarkerSize', 9);
 plot(axF, B(1), B(2), 'k^', 'MarkerFaceColor', 'k', 'MarkerSize', 9);
 text(axF, A(1)-0.18, A(2)-0.13, '$A$', 'FontSize', 20);
@@ -192,7 +183,14 @@ hDiam = plot(axF, NaN, NaN, 'd', 'Color', C2, 'MarkerFaceColor', C2, 'MarkerSize
 hFieldLeg = plot(axF, NaN, NaN, '-', 'Color', fieldGray, 'LineWidth', 1.3); % legend entry
 
 %% ---- Middle panel: potential surface, level curves and lifted paths ----
-[xg, yg] = meshgrid(linspace(-1.5,1.5,80), linspace(-0.5,1.9,80));
+ptsAll = [A; cpts; B];
+span0  = max(max(ptsAll) - min(ptsAll));
+pad    = winPad*span0;
+xWin   = [min(ptsAll(:,1)) max(ptsAll(:,1))] + pad*[-1 1];
+yWin   = [min(ptsAll(:,2)) max(ptsAll(:,2))] + pad*[-1 1];
+xSurf  = xWin + surfInset*pad*[1 -1];
+ySurf  = yWin + surfInset*pad*[1 -1];
+[xg, yg] = meshgrid(linspace(xSurf(1), xSurf(2), 80), linspace(ySurf(1), ySurf(2), 80));
 Zg = f(xg, yg);
 surf(axS, xg, yg, Zg, 'EdgeColor', 'none', 'FaceColor', 'interp', ...
     'FaceLighting', 'gouraud', 'AmbientStrength', 0.6, ...
@@ -204,19 +202,9 @@ light(axS, 'Position', [-1 -3 4], 'Style', 'infinite');
 liftEps = 0.01*max(Zg(:));
 levels  = linspace(0, max(Zg(:)), nLevels + 2);
 levels  = levels(2:end-1);
-Cm = contourc(xg(1,:), yg(:,1)', Zg, levels);
-cx = [];
-cy = [];
-cz = [];
-ic = 1;
-while ic < size(Cm, 2)
-    nPts = Cm(2, ic);
-    cx = [cx, Cm(1, ic+1:ic+nPts), NaN]; %#ok<AGROW>
-    cy = [cy, Cm(2, ic+1:ic+nPts), NaN]; %#ok<AGROW>
-    cz = [cz, Cm(1, ic)*ones(1, nPts) + liftEps, NaN]; %#ok<AGROW>
-    ic = ic + nPts + 1;
-end
-plot3(axS, cx, cy, cz, '-', 'Color', [0.25 0.25 0.25], 'LineWidth', 0.8);
+% (the contour of f + liftEps at level c + liftEps is the level curve of f at c)
+[~, hLev] = contour3(axS, xg, yg, Zg + liftEps, levels + liftEps);
+set(hLev, 'LineColor', [0.25 0.25 0.25], 'LineWidth', 0.8);
 
 % Points A and B on the surface
 plot3(axS, A(1), A(2), fA + liftEps, 'ko', 'MarkerFaceColor', 'k', 'MarkerSize', 8);
@@ -239,8 +227,10 @@ Pretty_Plot(axF);
 Pretty_Plot(axS);
 Pretty_Plot(axB);
 
-xlim(axF, [-1.75 1.75]); ylim(axF, [-0.55 2.05])
-xlim(axS, [-1.7 1.7]);   ylim(axS, [-0.6 2.0]);   view(axS, 0, 26)
+xlim(axF, xWin); ylim(axF, yWin)
+xlim(axS, xWin); ylim(axS, yWin); view(axS, 0, 26)
+xlabel(axF, '$x$'); ylabel(axF, '$y$')
+xlabel(axS, '$x$'); ylabel(axS, '$y$')
 
 zlabel(axS, '$f$')
 xlabel(axB, 'Normalized arc length $\sigma=s/L$')
@@ -248,7 +238,7 @@ ylabel(axB, '$\mathbf{F}\cdot\frac{d\mathbf{r}}{d\sigma}$')
 
 title(axF, {'Field $\mathbf{F}=\nabla f$ and Two Paths from $A$ to $B$', ...
     'Drag the diamonds to reshape Path $C_2$'}, 'FontSize', 16)
-title(axS, {'Potential Surface $f(x,y)=\frac{x^2}{2}+\frac{y^2}{3}$', ...
+title(axS, {['Potential Surface $f(x,y)=', fLatex, '$'], ...
     'Paths Lifted onto the Surface, Level Curves in Black'}, 'FontSize', 16)
 title(axB, {'Line Integral of $\mathbf{F}$ = Potential at $B$ $-$ Potential at $A$', ...
     'Shaded area under each curve $=\int_C \mathbf{F}\cdot d\mathbf{r}$'}, 'FontSize', 15)
@@ -282,11 +272,6 @@ text(axBox, 0.5, 0.5, ...
      ['$= ', fBstr, ' - ', fAstr, ' = ', FTCstr, '$']}, 'FontSize', 16, ...
     'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle');
 
-% Drag the control points of Path 2 with the mouse
-set(app.fig, 'WindowButtonDownFcn', @onDown, ...
-             'WindowButtonMotionFcn', @onMove, ...
-             'WindowButtonUpFcn', @onUp);
-
 % The field depends on the panel's pixel size, so redraw it on resize
 app.fig.SizeChangedFcn = @(~,~) buildField();
 drawnow
@@ -294,68 +279,27 @@ buildField();
 
 updatePlot()
 
+% Drag the control points of Path 2 with the mouse (after all plots exist)
+Drag_Control_Points(axF, hDiam, @movePoint, 'GrabRadius', 0.04, 'Margin', 0.02)
+
 %% Functions for UI elements
-% Field arrows on a grid that is even on screen, scaled in pixels so they
-% point the way F does on screen and never touch
+% Field arrows on a grid that is even on screen (Field_Arrows_On_Screen);
+% the arrow range comes from the plot window
     function buildField()
-        delete(hField(isgraphics(hField)))
-        pos  = getpixelposition(axF);
-        ppuX = pos(3)/diff(xlim(axF));    % pixels per data unit in x
-        ppuY = pos(4)/diff(ylim(axF));    % pixels per data unit in y
-        if ~(ppuX > 0 && ppuY > 0)
-            return
-        end
-        xs = linspace(-1.4, 1.4, nCols);
-        hp = (xs(2) - xs(1))*ppuX;        % grid spacing in pixels
-        dy = hp/ppuY;                     % the same spacing on screen in y
-        ys = (ceil(-0.4/dy):floor(1.8/dy))*dy;
-        [xq, yq] = meshgrid(xs, ys);
-        u = Fx(xq, yq);
-        v = Fy(xq, yq);
-        k = arrowFrac*hp/max(hypot(u(:), v(:))); % pixels per unit of F
-        hField = quiver(axF, xq, yq, k*u/ppuX, k*v/ppuY, 0, ...
-            'Color', fieldGray, 'LineWidth', 1.3, 'MaxHeadSize', 0.6, 'AutoScale', 'off');
-        uistack(hField, 'bottom')
+        xg2 = xWin + arrowInset*diff(xWin)*[1 -1];
+        yg2 = yWin + arrowInset*diff(yWin)*[1 -1];
+        hField = Field_Arrows_On_Screen(axF, Fx, Fy, xg2, yg2, nCols, ...
+            'Handle', hField, 'ArrowFrac', arrowFrac, 'Color', fieldGray);
     end
 
-    function onDown(~, ~)
-        cp = get(axF, 'CurrentPoint');
-        xy = cp(1,1:2);
-        xl = xlim(axF);
-        yl = ylim(axF);
-        if xy(1) < xl(1) || xy(1) > xl(2) || xy(2) < yl(1) || xy(2) > yl(2)
-            return
-        end
-        % Distance in fractions of the plot size
-        d = hypot((cpts(:,1) - xy(1))/diff(xl), (cpts(:,2) - xy(2))/diff(yl));
-        [dmin, idx] = min(d);
-        if dmin < 0.04
-            dragging = idx;
-        end
-    end
-
-    function onMove(~, ~)
-        if dragging == 0
-            return
-        end
-        cp = get(axF, 'CurrentPoint');
-        xy = cp(1,1:2);
-        xl = xlim(axF);
-        yl = ylim(axF);
-        % Keep the point inside the plot
-        xy(1) = max(xl(1) + 0.02*diff(xl), min(xl(2) - 0.02*diff(xl), xy(1)));
-        xy(2) = max(yl(1) + 0.02*diff(yl), min(yl(2) - 0.02*diff(yl), xy(2)));
-        cpts(dragging,:) = xy;
+    function movePoint(i, x, y)
+        cpts(i,:) = [x y];
         updatePlot()
-    end
-
-    function onUp(~, ~)
-        dragging = 0;
     end
 
 %% Main Draw update function. All initial plot functions are updated below.
     function updatePlot(~, ~)
-        [p2x, p2y] = CR([A; cpts; B], NFINE);
+        [p2x, p2y] = splinePath([A; cpts; B], NFINE);
         p2x = p2x(:);
         p2y = p2y(:);
         [sE2, sM2, ft2] = pathTerms(p2x, p2y);
