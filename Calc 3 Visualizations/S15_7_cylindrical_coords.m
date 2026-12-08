@@ -22,6 +22,7 @@ run('setup.m')
 app = uiFigure('Cylindrical Coordinates', 1);
 ax = app.ax(1);
 Pretty_Plot(ax)
+title(ax,'Cylindrical Coordinates')
 axis(ax, 'equal')
 view(ax, 3)
 colormap(ax, parula)
@@ -66,10 +67,10 @@ redraw(rmin, rmax, thetamin, thetamax, zmin, zmax)
         [R, Z] = meshgrid(r, z);
         setSurf(hTmin, R*cos(thmin), R*sin(thmin), Z, R)
         setSurf(hTmax, R*cos(thmax), R*sin(thmax), Z, R)
-        % Force limits
-        set(ax,'xlim',[-4,4])
-        set(ax,'ylim',[-4,4])
-        set(ax,'zlim',[-5,5])
+
+        xlim(ax,[-5,5])
+        ylim(ax,[-5,5])
+        zlim(ax,[-5,5])
         drawnow limitrate
     end
 end
