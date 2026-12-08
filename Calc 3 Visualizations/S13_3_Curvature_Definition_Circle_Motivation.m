@@ -2,8 +2,10 @@ function S13_3_Curvature_Definition_Circle_Motivation()
 %% Motivates the definition of curvature using a circle of adjustable
 %  radius. Shows the unit tangent T and its derivative dT/ds along the
 %  arc-length parameterized circle, demonstrating that kappa = 1/r.
-%  The s slider reads in multiples of pi (e.g. s = 1.25 pi). Changing r
-%  sends the point back to s = 0.
+%  The circle is parameterized by arc length s, r(s) = <r cos(s/r), r sin(s/r)>,
+%  and T and dT/ds are found numerically from r(s). The s slider is the arc
+%  length travelled (one lap is s = 2 pi r) and the title shows the angle
+%  theta = s/r in multiples of pi. Changing r sends the point back to s = 0.
 %
 %% Author Info
 %
@@ -17,6 +19,8 @@ close all
 % Adjust these to modify selected math objects below.
 r_val = 2;   % initial radius
 s0    = 0;   % initial arc-length position
+dTScale = 1; % draw the dT/ds arrow this many times its true length
+             % (its length is kappa = 1/r, which is short for a big circle)
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -29,63 +33,70 @@ xlim(app.ax, [-5.5 5.5])
 ylim(app.ax, [-5.5 5.5])
 
 %% Optional math functions for plot computations
-    function [rVec, Tvec, Nvec, kappa] = circleVectors(r, s)
-        theta = s / r;
-        rVec  = [r*cos(theta); r*sin(theta)];
-        Tvec  = [-sin(theta); cos(theta)];       % unit tangent
-        Nvec  = [-cos(theta)/r; -sin(theta)/r];  % dT/ds (curvature vector)
-        kappa = 1 / r;
-    end
+% The circle as a function of arc length s (rebuilt when r changes), the unit
+% tangent T(s) and dT/ds, both found numerically
+rOfS = @(s) [r_val*cos(s/r_val); r_val*sin(s/r_val)];
+Tfun = @(s) Diff_f_unit(rOfS, s);
 
 %% Make the initial plots
 % Full circle
-t      = linspace(0, 2*pi, 100);
+t      = linspace(0, 2*pi, 400);
 cosT   = cos(t); sinT = sin(t);   % unit circle, scaled by r on updates
 hCurve = plot(app.ax, r_val*cosT, r_val*sinT, 'b', 'LineWidth', 2);
 
-% Initial Frenet vectors
-[r0, T, N, kappa] = circleVectors(r_val, s0);
-hPoint = plot(app.ax, r0(1), r0(2), '.r', 'MarkerSize', 24);
-hT     = quiver(app.ax, r0(1), r0(2), T(1), T(2), 0, ...
+% Moving point and its vectors (filled in by redraw)
+hPoint = plot(app.ax, NaN, NaN, '.r', 'MarkerSize', 24);
+hT     = quiver(app.ax, NaN, NaN, NaN, NaN, 0, ...
     'r', 'LineWidth', 2, 'MaxHeadSize', 2);
-hN     = quiver(app.ax, r0(1), r0(2), N(1), N(2), 0, ...
+hN     = quiver(app.ax, NaN, NaN, NaN, NaN, 0, ...
     'm', 'LineWidth', 2, 'MaxHeadSize', 2);
 
-legend(app.ax, [hT, hN], {'$\vec{T}$', '$d\vec{T}/ds$'}, 'FontSize', 16)
-hTitle = title(app.ax, sprintf('Curvature $\\kappa = %.3f$', kappa));
+if dTScale == 1
+    dTLabel = '$d\vec{T}/ds$';
+else
+    dTLabel = sprintf('$%g\\,d\\vec{T}/ds$', dTScale);
+end
+legend(app.ax, [hT, hN], {'$\vec{T}$', dTLabel}, 'FontSize', 16)
+hTitle = title(app.ax, '');
 
 %% Build UI
 NumControls = 2;
 
-% The s slider holds s/pi so its label reads e.g. s = 1.25 pi
+% The slider is the arc length s travelled around the circle
 sSlider = app.addControl('slider', '$s = $', 1, NumControls, @updateS, ...
-    'Default', s0/pi, 'Min', 0, 'Max', 2*r_val, ...
-    'Number_format', '%.2f', 'AddToEnd', '$\pi$');
+    'Default', s0, 'Min', 0, 'Max', 2*pi*r_val, 'Number_format', '%.2f');
 
 rSlider = app.addControl('slider', '$r = $', 2, NumControls, @updateR, ...
     'Default', r_val, 'Min', 0.5, 'Max', 5);
 
+redraw(s0);
+
 %% Functions for UI elements
     function updateS(~, ~)
-        redraw(r_val, pi*sSlider.Value);
+        redraw(sSlider.Value);
     end
 
     function updateR(~, ~)
         r_val = rSlider.Value;
+        rOfS  = @(s) [r_val*cos(s/r_val); r_val*sin(s/r_val)];
+        Tfun  = @(s) Diff_f_unit(rOfS, s);
 
         % Back to s = 0; one lap is s = 2 pi r
-        sSlider.Value = 0;
-        sSlider.Max   = 2*r_val;
+        app.UpdateUISlider(sSlider, 0, 'Max', 2*pi*r_val);
 
         set(hCurve, 'XData', r_val*cosT, 'YData', r_val*sinT);
-        redraw(r_val, 0);
+        redraw(0);
     end
 
-    function redraw(r, s)
-        [r0, T, N, kappa] = circleVectors(r, s);
+    function redraw(s)
+        r0    = rOfS(s);
+        T     = Tfun(s);                % unit tangent
+        N     = Diff_f(Tfun, s);        % dT/ds (curvature vector)
+        kappa = norm(N);
         set(hPoint, 'XData', r0(1), 'YData', r0(2));
         set(hT, 'XData', r0(1), 'YData', r0(2), 'UData', T(1), 'VData', T(2));
-        set(hN, 'XData', r0(1), 'YData', r0(2), 'UData', N(1), 'VData', N(2));
-        hTitle.String = sprintf('Curvature $\\kappa = %.3f$', kappa);
+        set(hN, 'XData', r0(1), 'YData', r0(2), 'UData', dTScale*N(1), 'VData', dTScale*N(2));
+        hTitle.String = sprintf('$\\theta = s/r = %.2f\\pi$,  Curvature $\\kappa = |d\\vec T/ds| = %.3f = 1/r$', ...
+            s/r_val/pi, kappa);
     end
 end
