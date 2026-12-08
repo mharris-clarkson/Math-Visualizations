@@ -31,16 +31,16 @@ run('setup.m')
 app = uiFigure('Double Integral over a Rectangle', 1);
 view(app.ax, 45, 30)
 
-exactIntegral = integral2(f, a, b, c, d, 'AbsTol', 1e-12, 'RelTol', 1e-12);
+exactIntegral = integral2(f, a, b, c, d, 'AbsTol', 1e-10, 'RelTol', 1e-10);
 
 %% Surface
 res = 140;
 [xs, ys] = meshgrid(linspace(a, b, res), linspace(c, d, res));
 zs = f(xs, ys);
-surf(app.ax, xs, ys, zs, zs, 'EdgeColor', 'none', 'FaceAlpha', 0.95)
+surf(app.ax, xs, ys, zs, zs, 'EdgeColor', 'none', 'FaceAlpha', 0.4)   % see-through so the prisms show
 Pretty_Color_Positive(app.ax, zs);
 Pretty_Plot(app.ax)
-zlabel(app.ax, 'f(x,y)')
+zlabel(app.ax, '$f(x,y)$')
 
 %% Riemann prisms: created once, updated in place
 PrismBottom = patch(app.ax, 'Faces', zeros(0,4), 'Vertices', zeros(0,3), ...
