@@ -231,9 +231,9 @@ updatePlot();
         else
             proj = rotated;
         end
-        for d = 1:n
-            [X, Y, Z] = edgeLines(proj, edgesByDir{d});
-            set(hEdges(d), 'XData', X, 'YData', Y, 'ZData', Z)
+        for dim = 1:n
+            [X, Y, Z] = edgeLines(proj, edgesByDir{dim});
+            set(hEdges(dim), 'XData', X, 'YData', Y, 'ZData', Z)
         end
     end
 end
