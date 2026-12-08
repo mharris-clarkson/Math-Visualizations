@@ -31,10 +31,10 @@ opacity0  = 0.35;              % overall opacity scale
 bgColor   = [0.8 0.8 0.8];     % background
 cmapRB    = [linspace(0,1,256)' zeros(256,1) linspace(1,0,256)'];   % blue (sink) to red (source)
 
-az0 = 45;   el0 = 20;          % starting view (degrees)
+az0 = pi/4; el0 = pi/9;        % starting view (radians)
 nPix     = 260;                % picture resolution (pixels per side)
 nPixDrag = 110;                % resolution while dragging
-dragRate = 0.4;                % degrees of rotation per pixel dragged
+dragRate = deg2rad(0.4);       % radians of rotation per pixel dragged
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -82,10 +82,10 @@ title(ax, '$\nabla\cdot\mathbf{F}$ inside the unit ball, $\mathbf{F} = \langle x
 %% Build UI
 NumControls = 3;
 sAz = app.addControl('slider', 'Azimuth $= $', 1, NumControls, @(~,~) render(nPix), ...
-    'Default', az0, 'Min', -180, 'Max', 180, 'Number_format', '%.0f', 'AddToEnd', '$^\circ$', ...
+    'Default', az0, 'Min', -pi, 'Max', pi, 'Number_format', 'pi', ...
     'colOrRow', 'row');
 sEl = app.addControl('slider', 'Elevation $= $', 2, NumControls, @(~,~) render(nPix), ...
-    'Default', el0, 'Min', -90, 'Max', 90, 'Number_format', '%.0f', 'AddToEnd', '$^\circ$', ...
+    'Default', el0, 'Min', -pi/2, 'Max', pi/2, 'Number_format', 'pi', ...
     'colOrRow', 'row');
 sOp = app.addControl('slider', 'Opacity: ', 3, NumControls, @(~,~) render(nPix), ...
     'Default', opacity0, 'Min', 0.05, 'Max', 1, 'colOrRow', 'row');
@@ -111,8 +111,8 @@ render(nPix)
         pt = app.fig.CurrentPoint;
         d  = pt - lastPt;
         lastPt = pt;
-        azNew = mod(sAz.Value - dragRate*d(1) + 180, 360) - 180;   % wrap to [-180, 180)
-        elNew = min(max(sEl.Value - dragRate*d(2), -90), 90);
+        azNew = mod(sAz.Value - dragRate*d(1) + pi, 2*pi) - pi;    % wrap to [-pi, pi)
+        elNew = min(max(sEl.Value - dragRate*d(2), -pi/2), pi/2);
         sAz.Value = azNew;
         sEl.Value = elNew;
         render(nPixDrag)
@@ -128,7 +128,7 @@ render(nPix)
 %% Main Draw update function.
 % Cast one ray per pixel and blend color and opacity front to back
     function render(np)
-        az = deg2rad(sAz.Value);  el = deg2rad(sEl.Value);
+        az = sAz.Value;  el = sEl.Value;
         op = sOp.Value;
 
         % Camera frame for view(az, el): c points toward the camera,
