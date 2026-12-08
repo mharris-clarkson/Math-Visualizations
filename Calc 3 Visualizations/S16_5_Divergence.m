@@ -17,8 +17,11 @@ close all
 % Adjust these to modify selected math objects below.
 a   = 1.2;      % source strength
 b   = 1.2;      % sink strength
-eps = 0.15;     % constant drift to the right
-dt  = 0.02;     % time step
+drift = 0.15;   % constant drift to the right
+srcPos  = [0 0];  % center of the source
+sinkPos = [1 0];  % center of the sink
+speed = 0.4;    % physics time per second of real time (matches old on-screen speed of 0.02 per 1/20 s)
+maxDt = 0.05;   % cap on the physics step so a stall does not make particles jump
 
 % Number of particles slider
 N_min  = 50;
@@ -39,16 +42,16 @@ app = uiFigure('Divergence: Transport System', 1);
 app.fig.WindowState = 'maximized'; % open full screen
 ax  = app.ax(1);
 
+%% Vector field F = (P, Q) as function handles: a source, a sink and a drift
+gauss = @(x,y,c) exp(-((x-c(1)).^2 + (y-c(2)).^2));
+P = @(x,y)  a*(x-srcPos(1)).*gauss(x,y,srcPos) - b*(x-sinkPos(1)).*gauss(x,y,sinkPos) + drift;
+Q = @(x,y)  a*(y-srcPos(2)).*gauss(x,y,srcPos) - b*(y-sinkPos(2)).*gauss(x,y,sinkPos);
+
 %% Make the initial plots
 [xg,yg] = meshgrid(linspace(-1,2,60),linspace(-1,1,60));
-[u,v] = VF(xg,yg,a,b,eps);
-
-dx = xg(1,2)-xg(1,1);
-dy = yg(2,1)-yg(1,1);
-
-[dudx,~] = gradient(u,dx,dy);
-[~,dvdy] = gradient(v,dx,dy);
-divF = dudx + dvdy;
+u = P(xg,yg);
+v = Q(xg,yg);
+divF = div_f(P, Q, xg, yg);
 
 % Domain box
 xmin = min(min(xg)); xmax = max(max(xg));
@@ -56,8 +59,9 @@ ymin = min(min(yg)); ymax = max(max(yg));
 
 hImg = imagesc(ax, linspace(xmin,xmax,60), linspace(ymin, ymax,60), divF);
 set(ax,'YDir','normal')
-colormap(ax, Pretty_Colormap('balance'));
-colorbar(ax);
+cb = Pretty_Color_Centered(ax, divF);     % balance map centered at zero, with colorbar
+cb.Label.String = '$\nabla\cdot\mathbf{F}$  (red: source, blue: sink)';
+cb.Label.Interpreter = 'latex';
 set(hImg,'AlphaData',0.55);
 
 hold(ax,'on')
@@ -66,6 +70,10 @@ quiver(ax, xg(1:Grid_cut:end,1:Grid_cut:end), ...
            yg(1:Grid_cut:end,1:Grid_cut:end), ...
            u(1:Grid_cut:end,1:Grid_cut:end), ...
            v(1:Grid_cut:end,1:Grid_cut:end), 'k');
+
+% Labels for the source and the sink
+text(ax, srcPos(1),  srcPos(2)  + 0.12, 'source', 'HorizontalAlignment', 'center', 'FontSize', 14);
+text(ax, sinkPos(1), sinkPos(2) + 0.12, 'sink',   'HorizontalAlignment', 'center', 'FontSize', 14);
 
 % Regions
 theta = linspace(0,2*pi,200);
@@ -93,12 +101,21 @@ nSlider = app.addControl('slider', '$N = $', 1, NumControls, @updateN, ...
     'Default', N_base, 'Min', N_min, 'Max', N_max, 'Number_format', '%d', 'colOrRow', 'row');
 
 %% Animation: runs until the figure is closed
+framePeriod = 1/60;   % target frame period
+tFrame = tic;
 while ishghandle(app.fig)
 
-    [vx,vy] = VF(x,y,a,b,eps);
+    % Actual elapsed time of the previous frame sets the physics step
+    frameElapsed = toc(tFrame);
+    tFrame = tic;
+    dt = min(speed*frameElapsed, maxDt);
 
-    x = x + dt*vx;
-    y = y + dt*vy;
+    % Midpoint (RK2) step for all particles at once
+    k1x = P(x,y);                 k1y = Q(x,y);
+    k2x = P(x+dt/2*k1x, y+dt/2*k1y);
+    k2y = Q(x+dt/2*k1x, y+dt/2*k1y);
+    x = x + dt*k2x;
+    y = y + dt*k2y;
 
     % Exit region: particles that reach circle B are released again at circle A
     inB = (x-RB.center(1)).^2 + (y-RB.center(2)).^2 < R^2;
@@ -114,7 +131,13 @@ while ishghandle(app.fig)
         break
     end
     set(hPts,'XData',x,'YData',y);
-    pause(0.05)
+    drawnow   % plain drawnow (limitrate caps at ~20 fps)
+
+    % Fixed 60 fps: wait out the remainder of the frame only if we finished early
+    rem = framePeriod - toc(tFrame);
+    if rem > 0.002
+        pause(rem)
+    end
 end
 
 %% Functions for UI elements
@@ -133,20 +156,4 @@ end
         end
         N = newN;
     end
-end
-
-%% Vector field
-function [vx,vy] = VF(x,y,a,b,eps)
-
-rs2 = x.^2 + y.^2;
-Fsx = a*x .* exp(-rs2);
-Fsy = a*y .* exp(-rs2);
-
-rk2 = (x-1).^2 + y.^2;
-Fkx = -b*(x-1) .* exp(-rk2);
-Fky = -b*y .* exp(-rk2);
-
-vx = Fsx + Fkx + eps;
-vy = Fsy + Fky;
-
 end
