@@ -235,7 +235,7 @@ changeN()
             cb.Label.String = '$(\nabla\times\mathbf{F})\cdot\mathbf{n}$ on $S$';
             line1 = 'Each patch shrinks to a point: circulation$/\Delta S \to (\nabla\times\mathbf{F})\cdot\mathbf{n}$ (colors)';
             line2 = sprintf(['Every interior edge has cancelled, leaving $C$: ' ...
-                '$\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$ \\quad (orange: $(\\mathbf{F}\\cdot\\mathbf{T})\\,\\mathbf{T}$)'], bndExact);
+                '$\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$ $\\quad$ (orange: $(\\mathbf{F}\\cdot\\mathbf{T})\\,\\mathbf{T}$)'], bndExact);
             line3 = sprintf('$\\int\\!\\!\\int_S (\\nabla\\times\\mathbf{F})\\cdot\\mathbf{n}\\,dS = %.4f$', surfInt);
             title(ax, {line1, line2, line3}, 'FontSize', 14)
         else
