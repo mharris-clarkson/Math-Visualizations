@@ -42,8 +42,8 @@ planeAxes = [1 2;   % xy
 planeOn0  = [true true true];   % which planes start switched on
 
 % Animation
-theta0      = 0;        % starting angle (degrees)
-dTheta      = 360/200;  % degrees per frame (200 frames per full turn)
+theta0      = 0;        % starting angle (radians)
+dTheta      = 2*pi/200; % radians per frame (200 frames per full turn)
 framePeriod = 0.03;     % seconds between frames (raise on slow computers)
 
 % Look
@@ -96,7 +96,7 @@ for d = 1:n
 end
 
 %% ============== Make the initial plots =================================
-rotated = vertices * totalRotation(deg2rad(theta0)).';
+rotated = vertices * totalRotation(theta0).';
 
 hEdges = gobjects(1, n);
 for d = 1:n
@@ -125,8 +125,7 @@ app.fig.DeleteFcn = @(~,~) cleanupTimer();
 NumControls = 2 + nPlanes;
 
 thetaSlider = app.addControl('slider', '$\theta = $', 1, NumControls, @updatePlot, ...
-    'Default', theta0, 'Min', 0, 'Max', 360, ...
-    'Number_format', '%.0f', 'AddToEnd', '$^\circ$');
+    'Default', theta0, 'Min', 0, 'Max', 2*pi, 'Number_format', 'pi');
 
 app.addControl('button', 'Play', 2, NumControls, @togglePlay, ...
     'Toggle', ["Play", "Pause"], 'ColorChange', true);
@@ -174,7 +173,7 @@ updatePlot();
 % One animation frame: advance the slider and redraw
     function timerStep(~, ~)
         if ~isvalid(app.fig), cleanupTimer(); return, end
-        thetaSlider.Value = mod(thetaSlider.Value + dTheta, 360);
+        thetaSlider.Value = mod(thetaSlider.Value + dTheta, 2*pi);
         updatePlot();
     end
 
@@ -187,7 +186,7 @@ updatePlot();
 
 %% Main Draw update function. All initial plot functions are updated below.
     function updatePlot(~, ~)
-        rotated = vertices * totalRotation(deg2rad(thetaSlider.Value)).';
+        rotated = vertices * totalRotation(thetaSlider.Value).';
         for d = 1:n
             [X, Y, Z] = edgeLines(rotated, edgesByDir{d});
             set(hEdges(d), 'XData', X, 'YData', Y, 'ZData', Z)
