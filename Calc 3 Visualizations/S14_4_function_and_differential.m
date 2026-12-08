@@ -5,9 +5,9 @@ function S14_4_function_and_differential()
 %    dz = f_x(x0,y0) dx + f_y(x0,y0) dy
 %
 %  against the actual change Delta z = f(x0+dx, y0+dy) - f(x0,y0).
-%  The base point (red) is fixed; click or drag on the surface to move the
-%  end point (black), or use the two sliders, to set the step dx, dy (dashed
-%  black legs in the plane z = f(x0,y0)).
+%  The base point (red) is set with the x0 and y0 sliders; click or drag on
+%  the surface to move the end point (black), or use the dx and dy sliders,
+%  to set the step dx, dy (dashed black legs in the plane z = f(x0,y0)).
 %  Above the end of the step, the green segment is dz (the rise along the
 %  tangent plane) and the red segment is the error Delta z - dz (the rest
 %  of the rise, along the surface). Shrink dx and dy and the error
@@ -31,9 +31,9 @@ dx0  = 0.8;   % initial step
 dy0  = 0.6;
 dMax = 1;     % dx, dy sliders run from -dMax to dMax
 
-surfLim = 2;          % surface drawn on [-surfLim, surfLim]^2
-zLims   = [-2 10];    % fixed vertical range
-L       = 2.6;        % side length of the tangent plane patch
+surfLim = 2;          % surface drawn on [-surfLim, surfLim]^2 (base point stays in it)
+zPad    = 0.1;        % vertical range = surface range plus this fraction
+L      = 2.6;        % side length of the tangent plane patch
 nloc    = 2;          % plane grid
 nSurf   = 80;         % surface grid resolution
 viewAngle = [40, 28]; % [azimuth elevation]
@@ -51,15 +51,16 @@ app = uiFigure('Function $f(x,y)$ and its Differential', 1);
 %% Precompute math for updates
 [xg, yg] = meshgrid(linspace(-surfLim, surfLim, nSurf));
 zg = f(xg, yg);
-fx = @(x,y) Diffx_f(f,x,y);
-fy = @(x,y) Diffy_f(f,x,y);
+zLims = [min(zg(:)) max(zg(:))];                       % vertical range from the surface
+zLims = zLims + zPad*diff(zLims)*[-1 1];
 
 %% Optional math functions for plot computations
-% Tangent plane at (xc,yc) on a square of side L
-    function [xl, yl, zl] = differentialData(xc, yc)
+% Tangent plane at (xc,yc) on a square of side L, given f and its partials
+% there
+    function [xl, yl, zl] = differentialData(xc, yc, zc, fxc, fyc)
         [xl, yl] = meshgrid(linspace(xc-L/2, xc+L/2, nloc), ...
             linspace(yc-L/2, yc+L/2, nloc));
-        zl = f(xc,yc) + fx(xc,yc).*(xl-xc) + fy(xc,yc).*(yl-yc);
+        zl = zc + fxc.*(xl-xc) + fyc.*(yl-yc);
     end
 
 %% Make the initial plots
@@ -89,41 +90,44 @@ Pretty_Plot(app.ax)
 view(app.ax, viewAngle(1), viewAngle(2))
 xlim(app.ax, surfLim*[-1 1]);  ylim(app.ax, surfLim*[-1 1]);  zlim(app.ax, zLims)
 
-px = x0;  py = y0;   % current base point
+%% Build UI: sliders for the base point and the step, drag the end point
+NumControls = 4;
 
-%% Build UI: drag the base point, sliders for dx and dy
-% The base point stays fixed; dragging moves the step end point p1 (kept
-% inside the slider ranges and the drawn surface)
-xDragLim = [max(px - dMax, -surfLim), min(px + dMax, surfLim)];
-yDragLim = [max(py - dMax, -surfLim), min(py + dMax, surfLim)];
-Drag_Point_On_Surface(app.ax, f, xDragLim, yDragLim, @movePoint);
+x0Slider = app.addControl('slider', '$x_0 = $', 1, NumControls, @updatePlot, ...
+    'Default', x0, 'Min', -surfLim, 'Max', surfLim, 'colOrRow', 'row');
 
-NumControls = 2;
+y0Slider = app.addControl('slider', '$y_0 = $', 2, NumControls, @updatePlot, ...
+    'Default', y0, 'Min', -surfLim, 'Max', surfLim, 'colOrRow', 'row');
 
-dxSlider = app.addControl('slider', '$dx = $', 1, NumControls, @updatePlot, ...
+dxSlider = app.addControl('slider', '$dx = $', 3, NumControls, @updatePlot, ...
     'Default', dx0, 'Min', -dMax, 'Max', dMax, 'colOrRow', 'row');
 
-dySlider = app.addControl('slider', '$dy = $', 2, NumControls, @updatePlot, ...
+dySlider = app.addControl('slider', '$dy = $', 4, NumControls, @updatePlot, ...
     'Default', dy0, 'Min', -dMax, 'Max', dMax, 'colOrRow', 'row');
+
+% Dragging moves the step end point p1 (call after all plots are made)
+Drag_Point_On_Surface(app.ax, f, surfLim*[-1 1], surfLim*[-1 1], @movePoint);
 
 updatePlot()
 
 %% Functions for UI elements
     function movePoint(x, y)
         % Sliders follow the mouse (their labels update on Value change)
-        dxSlider.Value = min(max(x - px, -dMax), dMax);
-        dySlider.Value = min(max(y - py, -dMax), dMax);
+        dxSlider.Value = min(max(x - x0Slider.Value, -dMax), dMax);
+        dySlider.Value = min(max(y - y0Slider.Value, -dMax), dMax);
         updatePlot()
     end
 
 %% Main Draw update function.
     function updatePlot(~, ~)
+        px = x0Slider.Value;  py = y0Slider.Value;
         dx = dxSlider.Value;
         dy = dySlider.Value;
         z0 = f(px, py);
+        [fx0, fy0] = Grad_f(f, px, py);          % partials, used for dz and the plane
         x1 = px + dx;  y1 = py + dy;
 
-        dz     = fx(px,py)*dx + fy(px,py)*dy;   % rise along the tangent plane
+        dz     = fx0*dx + fy0*dy;               % rise along the tangent plane
         Deltaz = f(x1, y1) - z0;                % rise along the surface
 
         set(p0,   'XData', px, 'YData', py, 'ZData', z0)
@@ -139,7 +143,7 @@ updatePlot()
         set(hDz,  'XData', [x1 x1], 'YData', [y1 y1], 'ZData', z0 + [0 dz])
         set(hErr, 'XData', [x1 x1], 'YData', [y1 y1], 'ZData', z0 + [dz Deltaz])
 
-        [xl, yl, zl] = differentialData(px, py);
+        [xl, yl, zl] = differentialData(px, py, z0, fx0, fy0);
         set(plane, 'XData', xl, 'YData', yl, 'ZData', zl)
 
         title(app.ax, {sprintf(['$dz = %.3f$ (tangent plane),   $\\Delta z = %.3f$ (surface),' ...
