@@ -1,12 +1,11 @@
-function S15_3_Double_Integral_Polar_Polar()
-%% Double Integral over a Curvy Region -- Polar Riemann Wedges
+function S15_3_Double_Integral_polar()
+%% Double Integral over a Curvy Region -- Cartesian vs Polar Riemann Cells
 % Approximates the double integral of a bump function over a circular
-% leaf-shaped region with solid polar wedges (centered at (xc,yc)),
-% keeping only the ones whose center lies inside the region. Companion to
-% S15_3_Double_Integral_Polar_Cartesian, which approximates the same
-% integral with axis-aligned prisms instead -- both share
-% DoubleIntegralCurvyEngine. Buttons hide/show the center dots and show
-% the surface f only over the region.
+% leaf-shaped region, keeping only the cells whose center lies inside the
+% region. A toggle button switches the cells between axis-aligned (x,y)
+% prisms and solid polar wedges (centered at (xc,yc)); the region, f and the
+% exact value are shared. Other buttons hide/show the center dots and show
+% the surface f only over the region. Built on DoubleIntegralCurvyEngine.
 %
 %% Author Info
 %
@@ -15,48 +14,68 @@ function S15_3_Double_Integral_Polar_Polar()
 % for MA 231: Calculus 3.
 
 %% User parameters for math objects
-xc = -1; yc = 0;   % polar center
+xc = -1; yc = 0; R = 1;   % disk center (also the polar center) and radius
 
 r2 = @(x,y) x.^2 + y.^2;
 f  = @(x,y) 2*exp(1)*exp(1 ./ (r2(x,y)-1 + (r2(x,y)>=1)));
 f  = @(x,y) (r2(x,y)<1) .* f(x,y);
 
-N0 = 1; Nmax = 25;   % radial bins (angular bins = 4x radial bins)
-nFace = 8;           % most points per wedge arc
+N0 = 1; Nmax = 25;   % Cartesian: subdivisions per side; polar: radial bins (angular = 4x)
+nFace = 8;           % most points per polar wedge arc
 
-%% Region boundary: circle centered at (xc,yc), passing through the origin
+%% Region boundary: circle of radius R centered at (xc,yc), passing through the origin
 t = linspace(0, 2*pi, 400);
-Xc = cos(t) + xc;
-Yc = sin(t) + yc;
-posX     = Xc >= 0;
-Xc(posX) = linspace(0, max(Xc), nnz(posX));
-Xb = Xc - Xc(1);
-Yb = Yc - Yc(1);
-Xb(end+1) = Xb(1);
-Yb(end+1) = Yb(1);
+[Xb, Yb, xlims, ylims] = Region_Boundary_From_Curve(R*cos(t) + xc, R*sin(t) + yc, ...
+    'ForceClose', true, 'Pad', 0.25);
 
 Rmax      = max(hypot(Xb-xc, Yb-yc));
 thetaLims = [0, 2*pi];
 
-pad   = 0.25;
-xlims = [min(Xb)-pad, max(Xb)+pad];
-ylims = [min(Yb)-pad, max(Yb)+pad];
-
-% Wedge centres inside the region, cached per N_r
+% Polar cell centres inside the region, cached per N_r
 insideCache = cell(1, Nmax);
 
 % Exact integral over the disk, in polar coordinates about its centre
-exactDisk = integral2(@(r,th) f(xc + r.*cos(th), yc + r.*sin(th)).*r, 0, 1, 0, 2*pi, ...
+exactDisk = integral2(@(r,th) f(xc + r.*cos(th), yc + r.*sin(th)).*r, 0, R, 0, 2*pi, ...
     'AbsTol', 1e-12, 'RelTol', 1e-10);
 
 %% Run the shared engine
 run('setup.m')
-DoubleIntegralCurvyEngine('Polar Riemann Approximation', ...
-    f, Xb, Yb, xlims, ylims, [150, 75], N0, Nmax, '$N_r = $', @buildCells, ...
+DoubleIntegralCurvyEngine('Riemann Approximation over Curvy Region', ...
+    f, Xb, Yb, xlims, ylims, [150, 75], N0, Nmax, '$N = $', @buildCells, ...
+    'ModeButton', ["Cartesian cells", "Polar cells"], ...
     'DotsButton', true, 'MaskButton', true, 'Exact', exactDisk)
 
-%% Cell builder: solid polar wedges whose centres are inside the region
-function [layers, X, Y, Z, titleStr] = buildCells(Nr, exactIntegral)
+%% Cell builder: picks the cell family from the toggle
+function [layers, X, Y, Z, titleStr] = buildCells(N, exactIntegral, usePolar)
+    if usePolar
+        [layers, X, Y, Z, titleStr] = buildPolarCells(N, exactIntegral);
+    else
+        [layers, X, Y, Z, titleStr] = buildCartesianCells(N, exactIntegral);
+    end
+end
+
+%% Cartesian: axis-aligned prisms whose centres are inside the region
+function [layers, X, Y, Z, titleStr] = buildCartesianCells(Nside, exactIntegral)
+    dx = (xlims(2)-xlims(1))/Nside;
+    dy = (ylims(2)-ylims(1))/Nside;
+    [x, y] = meshgrid(linspace(xlims(1)+dx/2, xlims(2)-dx/2, Nside), ...
+                       linspace(ylims(1)+dy/2, ylims(2)-dy/2, Nside));
+    inside = inpolygon(x, y, Xb, Yb);
+    X = x(inside); Y = y(inside); Z = f(X, Y);
+
+    [V, bottomFaces, topFaces, sideFaces] = buildPrismMesh(X, Y, Z, dx, dy);
+    layers = struct('Faces', {bottomFaces, sideFaces, topFaces}, ...
+                     'Vertices', {V, V, V}, ...
+                     'FaceAlpha', {0.25, 0.6, 0.9});
+
+    titleStr = splitlines(sprintf(['Cartesian Riemann Approximation\n' ...
+        'Number cubes = %d   Cubes inside region = %d\n' ...
+        'Riemann Approx = %.6f   $|$   Exact = %.6f'], ...
+        Nside^2, numel(X), sum(Z)*dx*dy, exactIntegral));
+end
+
+%% Polar: solid wedges whose centres are inside the region
+function [layers, X, Y, Z, titleStr] = buildPolarCells(Nr, exactIntegral)
     Ntheta = 4*Nr;
     dr  = Rmax/Nr;
     dth = diff(thetaLims)/Ntheta;
