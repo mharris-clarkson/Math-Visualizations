@@ -1,4 +1,4 @@
-function S2_8_Derivative_Definition()
+function S2_7_Derivative_Definition()
 %% Script showing the idea behind the definition of the calc 1 derivative
 %
 %% Author Info
