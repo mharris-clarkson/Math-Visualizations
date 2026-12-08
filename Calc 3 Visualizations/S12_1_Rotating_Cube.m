@@ -5,6 +5,8 @@ function S12_1_Rotating_Cube()
 %  plane is rotated by the same angle theta, one after the other. Edges are
 %  coloured by the axis they are parallel to, which sets up the 4D version
 %  (S12_1_Rotating_Hypercube) where a fourth colour (w) appears.
+%  The code is the same as the hypercube's, driven by the dimension n
+%  (this file uses n = 3, the hypercube uses n = 4).
 %
 %% Author Info
 %
@@ -16,41 +18,37 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-% Cube vertices (8 corners), centred at the origin
-vertices = [
-    0 0 0;
-    1 0 0;
-    1 1 0;
-    0 1 0;
-    0 0 1;
-    1 0 1;
-    1 1 1;
-    0 1 1
-    ] - 0.5;
+% Dimension: n = 3 is a cube, n = 4 a hypercube (tesseract)
+n = 3;
 
-% Edges (connect vertices differing by 1 coordinate)
-edges = [
-    1 2; 2 3; 3 4; 4 1; % bottom face
-    5 6; 6 7; 7 8; 8 5; % top face
-    1 5; 2 6; 3 7; 4 8  % vertical edges
-    ];
+% Rotation planes. Row [i j] rotates axis i toward axis j (all pairs).
+planeAxes = nchoosek(1:n, 2);
+startOn   = planeAxes;   % planes that start switched on (all)
 
-% Rotation planes. Row [i j] rotates axis i toward axis j.
-planeAxes = [1 2;   % xy
-             1 3;   % xz
-             2 3];  % yz
-planeOn0  = [true true true];   % which planes start switched on
+% Perspective projection R^n -> R^3 (viewer on the last axis at w = distance)
+distance0   = 2;        % starting viewer distance
+distanceMin = 1.5;      % must stay above 1 (the largest |w| of a vertex)
+distanceMax = 6;
 
 % Animation
 theta0      = 0;        % starting angle (radians)
-dTheta      = 2*pi/200; % radians per frame (200 frames per full turn)
+dTheta      = 2*pi/200; % radians per frame at speed 1 (200 frames per full turn)
+speedMin    = 0.25;     % range of the speed slider (multiplies dTheta)
+speedMax    = 4;
 framePeriod = 0.03;     % seconds between frames (raise on slow computers)
 
 % Look
-axisNames  = 'xyz';
+if n <= 4
+    axisNames = string(num2cell('xyzw'));   % x, y, z, w
+    axisNames = axisNames(1:n);
+else
+    axisNames = compose('x_{%d}', 1:n);
+end
 edgeColors = [0.85 0.33 0.10;   % edges parallel to x
               0.00 0.45 0.74;   % edges parallel to y
-              0.47 0.67 0.19];  % edges parallel to z
+              0.47 0.67 0.19;   % edges parallel to z
+              0.49 0.18 0.56];  % edges parallel to w
+if n > 4, edgeColors = lines(n); end
 lineWidth  = 3;
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
@@ -75,6 +73,16 @@ app = uiFigure('Rotating Cube', 1);
         end
     end
 
+% Perspective projection R^n -> R^3, one dimension at a time, from a viewer
+% on the last axis at distance dist (nothing to do for n = 3). The factor
+% (dist - 1) keeps the picture inside [-1,1]^3 for every distance.
+    function P3 = project(P, dist)
+        for k = size(P,2):-1:4
+            P = P(:,1:k-1) .* ((dist - 1) ./ (dist - P(:,k)));
+        end
+        P3 = P;
+    end
+
 % Line data for a set of edges, NaN-separated so each colour is one line
     function [X, Y, Z] = edgeLines(P, E)
         gap = nan(size(E,1), 1);
@@ -84,9 +92,17 @@ app = uiFigure('Rotating Cube', 1);
     end
 
 %% Precompute math for updates
-n       = size(vertices, 2);
-nPlanes = size(planeAxes, 1);
-planeOn = planeOn0;
+% Vertices: every 0/1 string of length n, centred at the origin
+vertices = (dec2bin(0:2^n-1) - '0') - 0.5;
+nPlanes  = size(planeAxes, 1);
+planeOn0 = ismember(planeAxes, startOn, 'rows').';
+planeOn  = planeOn0;
+projectOn = n > 3;   % the distance slider only matters above 3D
+
+% Edges: pairs of vertices that differ in exactly one coordinate
+pairs  = nchoosek(1:size(vertices,1), 2);
+differ = vertices(pairs(:,1),:) ~= vertices(pairs(:,2),:);
+edges  = pairs(sum(differ, 2) == 1, :);
 
 % Group the edges by the axis they are parallel to
 [~, edgeDir] = max(vertices(edges(:,1),:) ~= vertices(edges(:,2),:), [], 2);
@@ -96,14 +112,14 @@ for d = 1:n
 end
 
 %% ============== Make the initial plots =================================
-rotated = vertices * totalRotation(theta0).';
+proj = project(vertices * totalRotation(theta0).', distance0);
 
 hEdges = gobjects(1, n);
 for d = 1:n
-    [X, Y, Z] = edgeLines(rotated, edgesByDir{d});
+    [X, Y, Z] = edgeLines(proj, edgesByDir{d});
     hEdges(d) = plot3(app.ax, X, Y, Z, 'Color', edgeColors(d,:), 'LineWidth', lineWidth);
 end
-legend(app.ax, hEdges, compose('edges parallel to $%s$', string(axisNames.')), ...
+legend(app.ax, hEdges, compose('edges parallel to $%s$', axisNames(:)), ...
     'Location', 'northeast')
 
 hTitle = title(app.ax, app.fig.Name);
@@ -122,18 +138,32 @@ animTimer = timer('ExecutionMode', 'fixedRate', ...
 app.fig.DeleteFcn = @(~,~) cleanupTimer();
 
 %% Build UI
-NumControls = 2 + nPlanes;
+NumControls = 3 + projectOn + nPlanes;
+ic = 0;
 
-thetaSlider = app.addControl('slider', '$\theta = $', 1, NumControls, @updatePlot, ...
+ic = ic + 1;
+thetaSlider = app.addControl('slider', '$\theta = $', ic, NumControls, @updatePlot, ...
     'Default', theta0, 'Min', 0, 'Max', 2*pi, 'Number_format', 'pi');
 
-app.addControl('button', 'Play', 2, NumControls, @togglePlay, ...
+if projectOn
+    ic = ic + 1;
+    distSlider = app.addControl('slider', 'Viewer distance $d = $', ic, NumControls, @updatePlot, ...
+        'Default', distance0, 'Min', distanceMin, 'Max', distanceMax);
+end
+
+ic = ic + 1;
+speedSlider = app.addControl('slider', 'Speed $= $', ic, NumControls, @(~,~) [], ...
+    'Default', 1, 'Min', speedMin, 'Max', speedMax, 'Step', 0.25, ...
+    'AddToEnd', '$\times$');
+
+ic = ic + 1;
+app.addControl('button', 'Play', ic, NumControls, @togglePlay, ...
     'Toggle', ["Play", "Pause"], 'ColorChange', true);
 
 planeButtons = gobjects(1, nPlanes);
 for p = 1:nPlanes
     planeButtons(p) = app.addControl('button', ...
-        ['Rotate in $' axisNames(planeAxes(p,:)) '$-plane'], 2 + p, NumControls, ...
+        ['Rotate in $' planeName(p) '$-plane'], ic + p, NumControls, ...
         @planeToggled, 'ColorChange', true);
     planeButtons(p).Value = double(planeOn0(p));
 end
@@ -142,6 +172,11 @@ updateTitle();
 updatePlot();
 
 %% Functions for UI elements
+% Name of plane p, e.g. xw
+    function s = planeName(p)
+        s = char(join(axisNames(planeAxes(p,:)), ''));
+    end
+
 % Turn a rotation plane on or off
     function planeToggled(~, ~)
         planeOn = logical([planeButtons.Value]);
@@ -151,7 +186,7 @@ updatePlot();
 
 % Title lists the active planes
     function updateTitle()
-        names = arrayfun(@(p) ['$' axisNames(planeAxes(p,:)) '$'], find(planeOn), ...
+        names = arrayfun(@(p) ['$' planeName(p) '$'], find(planeOn), ...
             'UniformOutput', false);
         if isempty(names)
             hTitle.String = 'Rotating Cube (no rotation plane selected)';
@@ -173,7 +208,7 @@ updatePlot();
 % One animation frame: advance the slider and redraw
     function timerStep(~, ~)
         if ~isvalid(app.fig), cleanupTimer(); return, end
-        thetaSlider.Value = mod(thetaSlider.Value + dTheta, 2*pi);
+        thetaSlider.Value = mod(thetaSlider.Value + dTheta*speedSlider.Value, 2*pi);
         updatePlot();
     end
 
@@ -187,8 +222,13 @@ updatePlot();
 %% Main Draw update function. All initial plot functions are updated below.
     function updatePlot(~, ~)
         rotated = vertices * totalRotation(thetaSlider.Value).';
+        if projectOn
+            proj = project(rotated, distSlider.Value);
+        else
+            proj = rotated;
+        end
         for d = 1:n
-            [X, Y, Z] = edgeLines(rotated, edgesByDir{d});
+            [X, Y, Z] = edgeLines(proj, edgesByDir{d});
             set(hEdges(d), 'XData', X, 'YData', Y, 'ZData', Z)
         end
     end
