@@ -275,6 +275,10 @@ classdef uiFigure < handle
             Slider.UserData.limitAt    = lower(options.LimitAt);
             Slider.UserData.limitValue = options.LimitValue;
             Slider.UserData.callback   = CallbackFcn;
+            % Scripts can set holdLabel = true while dragging (skips the slow
+            % LaTeX label redraw), then call UserData.updateLabel() to refresh
+            Slider.UserData.holdLabel   = false;
+            Slider.UserData.updateLabel = @updateLabel;
 
             %% The label follows the slider's value and visibility
             addlistener(Slider, 'Value', 'PostSet', @(~,~) updateLabel());
@@ -296,8 +300,11 @@ classdef uiFigure < handle
                 CallbackFcn(src, evt);
             end
 
-            function updateLabel()
+            function updateLabel(force)
                 ud = Slider.UserData;
+                if nargin < 1 && isfield(ud, 'holdLabel') && ud.holdLabel
+                    return
+                end
                 if strlength(ud.limitLabel) > 0 && app.isAtLimit(Slider)
                     str = char(ud.limitLabel);
                 else

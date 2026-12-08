@@ -33,6 +33,8 @@ function Drag_Point_On_Curve(ax, curve, t, moveFcn, options)
 %            rayP0, rayDir the mouse ray (for scripts that also need it,
 %            e.g. to solve where the ray meets a plane instead).
 % 'TLims'  - [tmin tmax] the parameter is kept in (default [min(t) max(t)]).
+% 'DragEndFcn' - function handle with no inputs, called when the mouse is
+%            released (e.g. to redraw slow items skipped while dragging).
 %
 %% Author Info
 %
@@ -46,6 +48,7 @@ arguments
     t
     moveFcn         function_handle
     options.TLims   double = []
+    options.DragEndFcn = []     % optional no-input function run on mouse release
 end
 
 fig = ancestor(ax, 'figure');
@@ -55,7 +58,13 @@ set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
 disableDefaultInteractivity(ax)
 ax.ButtonDownFcn = @startDrag;
 
+    busy = false;
+
     function startDrag(~, ~)
+        % Motion events that arrive while one is handled are dropped
+        % instead of queueing up (the cause of laggy dragging)
+        fig.Interruptible = 'off';
+        fig.BusyAction    = 'cancel';
         doDrag();                                % a click alone moves the point
         fig.WindowButtonMotionFcn = @doDrag;
         fig.WindowButtonUpFcn     = @stopDrag;
@@ -64,9 +73,13 @@ ax.ButtonDownFcn = @startDrag;
     function stopDrag(~, ~)
         fig.WindowButtonMotionFcn = '';
         fig.WindowButtonUpFcn     = '';
+        if ~isempty(options.DragEndFcn), options.DragEndFcn(); end
     end
 
     function doDrag(~, ~)
+        if busy, return, end
+        busy = true;
+        cleanup = onCleanup(@() setBusy(false));
         cp = ax.CurrentPoint;                    % row 1 = front, row 2 = back
         p0 = cp(1,:);
         d  = cp(2,:) - cp(1,:);                  % mouse ray direction
@@ -82,6 +95,10 @@ ax.ButtonDownFcn = @startDrag;
         end
         tNew = min(max(tNew, lims(1)), lims(2));
         moveFcn(tNew, k, p0, d)
+    end
+
+    function setBusy(tf)
+        busy = tf;
     end
 
     % Curve samples as an N x 3 array

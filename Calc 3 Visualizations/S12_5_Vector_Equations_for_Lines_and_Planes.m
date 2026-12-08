@@ -15,7 +15,10 @@ close all
 r0 = [0;  0; 1]; % point on the line/plane
 v  = [1;  1; 1]; % direction of the line (first direction of the plane)
 u  = [-1; 1; 0]; % second direction of the plane, not a multiple of v
-t0 = 0;          % starting t in [-1,1]; s starts at 0
+t0 = 0;          % starting t; s starts at 0
+tRange = [-1 1]; % range of the t slider (also the extent of the line)
+sRange = [-1 1]; % range of the s slider (also the extent of the plane in u)
+nPlane = 21;     % plane mesh points per side
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates and update ================
 %% Load libraries
@@ -23,7 +26,7 @@ run('setup.m')
 
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure("Vector Equations for Lines and Planes",1);
-title(app.ax,app.fig.Name)
+title(app.ax, {app.fig.Name, 'Drag the magenta point'})
 
 %% ============== Make the initial plots =================================
 labelOffset = 0.05;
@@ -31,8 +34,7 @@ labelOffset = 0.05;
 %% Static elements: origin, line, r0 and v
 plot3(app.ax(1), 0,0,0, 'ok','MarkerSize',10,'MarkerFaceColor','k');
 
-tLine = [-1.5 1.5];
-linePts = r0 + v*tLine;
+linePts = r0 + v*tRange;
 plot3(app.ax(1), linePts(1,:), linePts(2,:), linePts(3,:), 'b','LineWidth',2)
 
 plot3(app.ax(1), r0(1), r0(2), r0(3), '.k','MarkerSize', 20);
@@ -47,7 +49,7 @@ text(app.ax(1), v(1)+labelOffset, v(2)+labelOffset, v(3)+labelOffset, ...
     '$\vec{v}$','FontSize',24,'Color','b');
 
 %% Dynamic elements (plane items start hidden)
-[sGrid,tGrid] = meshgrid(linspace(tLine(1), tLine(2), 7));
+[sGrid,tGrid] = meshgrid(linspace(sRange(1), sRange(2), nPlane), linspace(tRange(1), tRange(2), nPlane));
 XPlane = r0(1) + tGrid*v(1) + sGrid*u(1);
 YPlane = r0(2) + tGrid*v(2) + sGrid*u(2);
 ZPlane = r0(3) + tGrid*v(3) + sGrid*u(3);
@@ -59,7 +61,7 @@ Plane_dir_vec = quiver3(app.ax(1), 0,    0,    0,...
     u(1), u(2), u(3),...
     0, 'r', 'LineWidth',2, 'MaxHeadSize', 0.5, 'Visible', 'off');
 
-lineUpts = r0 + u*tLine;
+lineUpts = r0 + u*sRange;
 Plane_dir_line = plot3(app.ax(1), lineUpts(1,:), lineUpts(2,:), lineUpts(3,:),...
     'r','LineWidth',2,'Visible','off');
 
@@ -75,7 +77,7 @@ Moving_Vector_on_plane = quiver3(app.ax(1), 0, 0, 0,...
 % Unit normal vector and its label
 n = cross(v,u);
 n = n / norm(n);
-edgePoint = r0 + tLine(2)*v;
+edgePoint = r0 + tRange(2)*v;
 
 Plane_Normal_Vec = quiver3(app.ax(1), edgePoint(1),edgePoint(2),edgePoint(3), ...
     n(1),n(2),n(3), ...
@@ -92,16 +94,25 @@ Point_Label = text(app.ax(1), r(1)+labelOffset, r(2)+labelOffset, r(3)+labelOffs
 u_Vector_Label = text(app.ax(1), u(1)+labelOffset, u(2)+labelOffset, u(3)+labelOffset, ...
     '$\vec{u}$','FontSize',24,'Color','r','Visible','off');
 
-view(app.ax(1), 7, 32);
+% Fixed view and axis limits that hold the line, the plane, the vectors and
+% the normal, so the box never changes when the plane is shown or hidden
+viewDefault = [7, 32];
+view(app.ax(1), viewDefault);
+allPts = [zeros(3,1), r0, v, u, linePts, lineUpts, edgePoint + n, ...
+          [XPlane(:) YPlane(:) ZPlane(:)].'];
+pad = 0.1*max(max(allPts,[],2) - min(allPts,[],2));
+set(app.ax(1), 'XLim', [min(allPts(1,:)) max(allPts(1,:))] + pad*[-1 1], ...
+               'YLim', [min(allPts(2,:)) max(allPts(2,:))] + pad*[-1 1], ...
+               'ZLim', [min(allPts(3,:)) max(allPts(3,:))] + pad*[-1 1])
 
 %% Build UI
 num_GUI = 4;
 
 sliderT = app.addControl('slider', '$t = $', 1, num_GUI,  @updatePlot,...
-    'Default',t0, 'Min',-1, 'Max',1);
+    'Default',t0, 'Min',tRange(1), 'Max',tRange(2));
 
 sliderS = app.addControl('slider', '$s = $', 2, num_GUI,  @updatePlot,...
-    'Default',0, 'Min',-1, 'Max',1,...
+    'Default',0, 'Min',sRange(1), 'Max',sRange(2),...
     'Visible', 'off');
 
 app.addControl('button', 'Show Plane', 3, num_GUI,  @swapPlaneLine, ...
@@ -115,43 +126,45 @@ updatePlot()
 %% Dragging: click/drag in the axes to move the point (sliders stay in sync)
 % Line: snap to the nearest sampled t. Plane: solve where the mouse ray hits the plane.
 tSamp   = linspace(sliderT.Min, sliderT.Max, 2001);   % sampled once
-lineSamp = r0 + v*tSamp;                              % 3 x N points r0 + t v
-set(app.ax(1).Children, 'HitTest', 'off', 'PickableParts', 'none')
-disableDefaultInteractivity(app.ax(1))
-app.ax(1).ButtonDownFcn = @startDrag;
+lineSamp = (r0 + v*tSamp).';                          % N x 3 points r0 + t v
+Drag_Point_On_Curve(app.ax(1), lineSamp, tSamp.', @doDrag, 'TLims', [sliderT.Min sliderT.Max], ...
+    'DragEndFcn', @refreshLabels);
+tLabel = tic;                                         % throttles the slow LaTeX slider labels
 
 %% Functions for UI elements
-    function startDrag(~, ~)
-        doDrag();                                % a click alone moves the point
-        app.fig.WindowButtonMotionFcn = @doDrag;
-        app.fig.WindowButtonUpFcn     = @stopDrag;
-    end
-
-    function stopDrag(~, ~)
-        app.fig.WindowButtonMotionFcn = '';
-        app.fig.WindowButtonUpFcn     = '';
-    end
-
-    function doDrag(~, ~)
-        cp = app.ax(1).CurrentPoint;             % row 1 = front, row 2 = back
-        p0 = cp(1,:).';
-        d  = (cp(2,:) - cp(1,:)).';              % mouse ray direction
+    function doDrag(tLine, ~, rayP0, rayDir)
         if strcmp(sliderS.Visible, 'on')
             % plane: p0 + lambda d = r0 + t v + s u  ->  [v u -d][t;s;lambda] = p0 - r0
+            p0 = rayP0(:);  d = rayDir(:);
             M = [v, u, -d];
             if rcond(M) < 1e-12, return, end
             x = M \ (p0 - r0);
             tNew = x(1);  sNew = x(2);
         else
-            % line: parameter whose point is closest to the mouse ray (vectorized)
-            w  = lineSamp - p0;
-            d2 = sum(w.^2, 1) - (d.'*w).^2 / (d.'*d);
-            [~, k] = min(d2);
-            tNew = tSamp(k);  sNew = sliderS.Value;
+            % line: nearest sampled t to the mouse ray (found by the helper)
+            tNew = tLine;  sNew = sliderS.Value;
         end
-        app.UpdateUISlider(sliderT, min(max(tNew, sliderT.Min), sliderT.Max));
-        app.UpdateUISlider(sliderS, min(max(sNew, sliderS.Min), sliderS.Max));
+        % Set values directly (UpdateUISlider parks at Max and calls drawnow
+        % each time, which makes dragging jerky). The LaTeX slider labels are
+        % slow, so they are held and refreshed at most 10 times a second.
+        sliderT.UserData.holdLabel = true;
+        sliderS.UserData.holdLabel = true;
+        sliderT.Value = min(max(tNew, sliderT.Min), sliderT.Max);
+        sliderS.Value = min(max(sNew, sliderS.Min), sliderS.Max);
         updatePlot()
+        if toc(tLabel) > 0.1
+            refreshLabels(true)
+            tLabel = tic;
+        end
+        drawnow limitrate
+    end
+
+    function refreshLabels(hold)
+        if nargin < 1, hold = false; end         % called with no input on mouse release
+        for sl = [sliderT, sliderS]
+            sl.UserData.holdLabel = hold;
+            sl.UserData.updateLabel(true)
+        end
     end
 
     function swapPlaneLine(src,~)
@@ -170,9 +183,14 @@ app.ax(1).ButtonDownFcn = @startDrag;
 
     function toggleNormalView(src,~)
         if src.Value
-            view(app.ax(1), n(:).');   % look straight down the normal: the plane is face-on
+            % look straight down the normal: the plane is face-on
+            [thN, elN] = cart2sph(n(1), n(2), n(3));
+            azN  = rad2deg(thN) + 90;                 % MATLAB azimuth of that direction
+            [az0, ~] = view(app.ax(1));
+            azN  = az0 + mod(azN - az0 + 180, 360) - 180;   % shortest way round
+            Animate_View(app.ax(1), azN, rad2deg(elN))
         else
-            view(app.ax(1), 7, 32);
+            Animate_View(app.ax(1), viewDefault(1), viewDefault(2))
         end
     end
 
