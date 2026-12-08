@@ -15,7 +15,9 @@ close all;
 
 %% ================== User parameters =====================
 f = @(x) (abs(x)<1) .* exp(-1./max(1-x.^2, eps));
-xlims = [-1.2,1.2];
+xlims = [-1.2,1.2];   % plotting window
+a = -1;               % integration limits (any a < b; independent of the window)
+b = 1;
 
 color1    = [0 0 0.6];
 color2    = [0.6 0 0];
@@ -31,7 +33,7 @@ run('setup.m')
 app = uiFigure('Visualization of the Definition for $\int_a^b f(x)dx$',1);
 title(app.ax,app.fig.Name)
 view(app.ax,0,90)
-x = linspace(xlims(1), xlims(2), 200);
+x = linspace(xlims(1), xlims(2), 400);
 f_DAT = f(x);
 
 plot(app.ax, x, f_DAT, 'k','LineWidth',2)
@@ -42,12 +44,10 @@ xlim(app.ax,xlims);
 Pretty_Plot(app.ax);
 
 %% Exact value and green area (computed and drawn once, shown at the limit)
-a = xlims(1);
-b = xlims(2);
 exactArea = integral(f, a, b);
 
 xFill = linspace(a, b, 400);
-yFill = f(xFill);
+yFill = f(xFill);   % filled green area, over [a, b]
 hArea = patch(app.ax, [xFill, fliplr(xFill)], [yFill, zeros(size(yFill))], areaColor, ...
     'FaceAlpha', 0.35, 'EdgeColor', 'none', 'Visible', 'off');
 
@@ -67,14 +67,26 @@ NSlider = app.addControl('slider', '$N = $', 1, NumControls, @updatePlot,...
     'default', N_min,'Min', N_min, 'Max', N_max + 1,'Number_format','%d',...
     'Step', 1, 'LimitLabel', '$N \to \infty$');
 
-app.addControl('button','Left Sum',2,NumControls,@(~,~) setMethod('Left'));
-app.addControl('button','Midpoint Rule',3,NumControls,@(~,~) setMethod('Midpoint'));
-app.addControl('button','Right Sum',4,NumControls,@(~,~) setMethod('Right'));
+% One button per rule; the active rule is highlighted
+methodNames = {'Left', 'Midpoint', 'Right'};
+methodBtns  = gobjects(1, 3);
+methodBtns(1) = app.addControl('button','Left Sum',2,NumControls,@(~,~) setMethod('Left'),'ColorChange',true);
+methodBtns(2) = app.addControl('button','Midpoint Rule',3,NumControls,@(~,~) setMethod('Midpoint'),'ColorChange',true);
+methodBtns(3) = app.addControl('button','Right Sum',4,NumControls,@(~,~) setMethod('Right'),'ColorChange',true);
+highlightMethod();
 
 %% Helper to change method
 function setMethod(m)
     Method = m;
+    highlightMethod();
     updatePlot();
+end
+
+% Only the button of the active rule is on
+function highlightMethod()
+    for iB = 1:3
+        methodBtns(iB).Value = double(strcmp(methodNames{iB}, Method));
+    end
 end
 
 %% Initial draw
