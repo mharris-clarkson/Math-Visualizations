@@ -1,5 +1,5 @@
 function S14_3_partial_derivatives()
-%% Visualizes partial derivatives as tangent vectors on a bump surface.
+%% Visualizes partial derivatives as tangent vectors on a surface z = f(x,y).
 %  Click or drag on the surface to move the base point (x0, y0); the
 %  partial derivative arrows (blue: x direction, green: y direction)
 %  update live, and the title gives f_x and f_y at the point (the slopes
@@ -16,11 +16,15 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-f   = @(x,y) x.^2+y.^2;   % hill + tilted saddle
+% The z-limits of the plot come from the initial surface Z = f(X,Y) below,
+% so a new f is framed automatically (but not re-framed while running).
+f   = @(x,y) x.^2+y.^2;   % paraboloid
 
 max_val   = 2.5;
 n_pts     = 181;    % mesh points per axis
-run_len   = 0.8;    % length of the horizontal runs Delta x = Delta y
+run_len   = 0.8;    % starting length of the horizontal runs Delta x = Delta y
+run_min   = 0.02;   % slider range of the run length
+run_max   = 2;
 
 x0 = -1;   % initial base point
 y0 = 1;
@@ -71,10 +75,11 @@ ylim(app.ax, max_val*[-1, 1])
         title(app.ax, {sprintf(['Partial derivatives at $(%.2f, %.2f)$: \\quad ' ...
             '$f_x = \\lim_{\\Delta x \\to 0} \\frac{\\Delta z_x}{\\Delta x} = %.3f$ (blue), \\quad ' ...
             '$f_y = \\lim_{\\Delta y \\to 0} \\frac{\\Delta z_y}{\\Delta y} = %.3f$ (green)'], x, y, fx, fy), ...
-            'Click or drag on the surface to move the point'})
+            'Click or drag on the surface to move the black point'})
     end
 
 %% Make the initial plots
+xc = x0;  yc = y0;                                       % current base point
 [X, Y] = meshgrid(linspace(-max_val, max_val, n_pts));   % grid computed once
 Z = f(X, Y);
 surf(app.ax, X, Y, Z, 'EdgeColor', 'none', 'FaceAlpha', 0.55, ...
@@ -113,6 +118,7 @@ Drag_Point_On_Surface(app.ax, f, max_val*[-1 1], max_val*[-1 1], @updatePlot);
 
 %% Main Draw update function.
     function updatePlot(x, y)
+        xc = x;  yc = y;
         [z, vx, vy, fx, fy] = partials_at(x, y);
         setTitle(x, y, fx, fy)
         setTriangles(x, y, z, vx, vy)
