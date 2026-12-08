@@ -15,6 +15,11 @@ function DoubleIntegralCurvyEngine(figName, f, Xb, Yb, xlims, ylims, viewAngle, 
 %   'DotsButton', true  - button that hides/shows the sample (center) dots
 %   'MaskButton', true  - button that shows the surface f only over the
 %                         region (NaN outside it) or over the whole window
+%   'ModeButton', ["label off","label on"] - toggle button that switches the
+%                         cell family: buildCells is then called as
+%                         buildCells(N, exactIntegral, mode) with mode =
+%                         false (first label) or true (second label), and
+%                         the cells are redrawn in place when it is pressed
 % 'Exact', value - the exact integral, when it is known in closed form or
 %                  from a better parametrization of the region (default:
 %                  computed over the boundary polygon with Polygon_Integral)
@@ -40,6 +45,7 @@ arguments
     options.DotsButton (1,1) logical = false
     options.MaskButton (1,1) logical = false
     options.Exact      double = []
+    options.ModeButton string = string.empty
 end
 
 close all
@@ -87,15 +93,22 @@ Layers    = gobjects(0);
 SamplePts = plot3(app.ax, NaN, NaN, NaN, 'ko', 'MarkerFaceColor', 'k', 'MarkerSize', 4);
 lastN     = NaN;
 isBusy    = false;
+hasMode   = numel(options.ModeButton) == 2;
+cellMode  = false;
 redraw(N0)
 
 %% Build UI
-NumControls = 1 + options.DotsButton + options.MaskButton;
+NumControls = 1 + hasMode + options.DotsButton + options.MaskButton;
 nSlider = app.addControl('slider', sliderLabel, 1, NumControls, @updatePlot, ...
     'Default', N0, 'Min', 1, 'Max', Nmax, 'Number_format', '%d', ...
     'Step', 1, 'colOrRow', 'row');
 
 idx = 1;
+if hasMode
+    idx = idx + 1;
+    btnMode = app.addControl('button', '', idx, NumControls, @toggleMode, ...
+        'colOrRow', 'row', 'Toggle', options.ModeButton);
+end
 if options.DotsButton
     idx = idx + 1;
     btnDots = app.addControl('button', '', idx, NumControls, @toggleDots, ...
@@ -132,6 +145,14 @@ function updatePlot(~, ~)
     isBusy = false;
 end
 
+% Switch the cell family and redraw the cells in place
+function toggleMode(~, ~)
+    if isBusy, return, end
+    cellMode = logical(btnMode.Value);
+    lastN = NaN;
+    redraw(round(nSlider.Value))
+end
+
 % Hide/show the sample (center) dots
 function toggleDots(~, ~)
     SamplePts.Visible = onoff(~btnDots.Value);
@@ -149,7 +170,11 @@ end
 function redraw(N)
     if N == lastN, return, end
     lastN = N;
-    [layers, X, Y, Z, titleStr] = buildCells(N, exactIntegral);
+    if hasMode
+        [layers, X, Y, Z, titleStr] = buildCells(N, exactIntegral, cellMode);
+    else
+        [layers, X, Y, Z, titleStr] = buildCells(N, exactIntegral);
+    end
 
     % Recreate the patches only if the number of layers changed
     if numel(Layers) ~= numel(layers)
