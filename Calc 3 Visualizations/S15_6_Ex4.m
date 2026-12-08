@@ -51,10 +51,4 @@ hBot   = patch(ax, [0 xMax xMax], [0 0 xMax], [0 0 0], 'y', 'FaceAlpha', 0.6, 'E
 xlabel(ax, '$x$'); ylabel(ax, '$y$'); zlabel(ax, '$z$')
 legend(ax, [hTop hRight hDiag hBot], 'Location', 'northeast')
 
-%% Build UI
-NumControls = 3;
-app.addControl('button', '3D View',  1, NumControls, @(~,~) Animate_View(ax, viewAngle(1), viewAngle(2)), 'colOrRow', 'row');
-app.addControl('button', 'Top View', 2, NumControls, @(~,~) Animate_View(ax, 0, 90), 'colOrRow', 'row');
-app.addControl('button', 'Side View', 3, NumControls, @(~,~) Animate_View(ax, 90, 0), 'colOrRow', 'row');
-
 end
