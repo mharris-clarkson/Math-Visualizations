@@ -32,7 +32,9 @@ f = @(x) x.^5/5 - x.^4 + 2*x.^3/3 + 2*x.^2 - 3*x;
 xWin   = [-1.8 4.0];   % window where f is drawn and critical points are searched
 a      = -1.6;         % the closed interval [a, b]
 b      =  3.8;
-fpYLim = 6;            % f' plot shows -fpYLim..fpYLim
+fpYMax = 6;            % the f' plot shows at most -fpYMax..fpYMax (Inf = never clip);
+                       % smaller derivatives get a tighter range (set below)
+fpPad  = 0.1;          % headroom above max |f'| in the f' plot
 
 nS    = 2001;          % samples when searching for f' = 0
 nPlot = 600;           % plot resolution
@@ -52,6 +54,7 @@ dpl = Diff_f(f, xp);
 inAB   = xp >= a & xp <= b;                 % y range from [a, b] only
 fRange = [min(fpl(inAB)), max(fpl(inAB))];
 padF   = 0.08*diff(fRange);
+fpYLim = (1 + fpPad)*min(max(abs(dpl)), fpYMax);   % f' plot range from the data
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
@@ -77,6 +80,7 @@ hCritD = plot(axD, NaN, NaN, 'ko', 'MarkerFaceColor', 'k', 'MarkerEdgeColor', 'w
     'MarkerSize', 11, 'LineStyle', 'none');
 xlim(axD, xWin);  ylim(axD, fpYLim*[-1 1])
 xlabel(axD, '$x$');  ylabel(axD, '$f''(x)$')
+title(axD, 'First derivative test: the sign of $f''(x)$')
 
 %% The selected candidate (created once, moved by selectCandidate)
 selOpts = {'p', 'MarkerFaceColor', 'r', 'MarkerEdgeColor', 'k', 'MarkerSize', 24, ...
@@ -96,12 +100,13 @@ btnMaxMin = app.addControl('button', 'Jump to Absolute Min', 1, NumControls, @ju
 app.addControl('button', 'Next Candidate (by value)', 2, NumControls, @nextCandidate, ...
     'colOrRow', 'row');
 
-% Stretch the f' plot up to just below the f plot's tick labels
-drawnow limitrate
-posF = axF.Position;
-posD = axD.Position;
-topD = posF(2) - axF.TightInset(2) - 0.02;
-axD.Position(4) = topD - posD(2);
+% Split the room above the controls between the two plots (OuterPosition
+% includes the tick labels, so no manual inset arithmetic is needed)
+oF = axF.OuterPosition;
+oD = axD.OuterPosition;
+hHalf = (oF(2) + oF(4) - oD(2))/2;
+axD.OuterPosition = [oD(1), oD(2),         oD(3), hHalf];
+axF.OuterPosition = [oF(1), oD(2) + hHalf, oF(3), hHalf];
 
 setupCandidates()
 
@@ -157,7 +162,7 @@ function selectCandidate(k)
     end
 
     if k == nC, kind = 'ABSOLUTE MAX'; elseif k == 1, kind = 'ABSOLUTE MIN'; else, kind = sprintf('Candidate %d of %d', k, nC); end
-    title(axF, {sprintf('%s: $f = %.4f$ at $x = %.3f$', kind, cf(k), cx(k)), cnote{k}})
+    title(axF, {sprintf('\\textbf{%s}: $f = %.4f$ at $x = %.3f$', kind, cf(k), cx(k)), cnote{k}})
     app.fig.Name = sprintf('%s: f = %.4f at x = %.3f', kind, cf(k), cx(k));
 
     if idx == nC, btnMaxMin.String = 'Jump to Absolute Min'; else, btnMaxMin.String = 'Jump to Absolute Max'; end
