@@ -85,7 +85,10 @@ function redraw(rmin, rmax, thmin, thmax, pmin, pmax)
     set([hTmin hTmax], 'Visible', onoff(thetaWalls))
     set(hPmin, 'Visible', onoff(pmin > tol))
     set(hPmax, 'Visible', onoff(pmax < pi - tol))
-
+    % Force axis size
+    set(ax,'xlim',[-4,4])
+    set(ax,'ylim',[-4,4])
+    set(ax,'zlim',[-5,5])
     drawnow limitrate
 end
 
