@@ -26,6 +26,8 @@ exampleNames = { ...
     '3D Heart Curve'};
 
 % Colors for the surfaces in Examples 7 and 8
+nCurve   = 1000;   % points along each curve
+nContour = 600;    % grid points per side for the intersection curves
 surfColor  = [0.2 0.6 0.9];   % paraboloid
 planeColor = [0.9 0.6 0.2];   % plane
 
@@ -37,13 +39,32 @@ run('setup.m')
 app = uiFigure(exampleNames{exampleIdx}, 1);
 
 %% Optional math functions for plot computations
+% Points where G(u,v) = 0 on a grid, found numerically as the zero contour
+% of G. Returns NaN-separated row vectors (one piece per branch).
+    function [u, v] = zeroContour(G, uLim, vLim)
+        uv = linspace(uLim(1), uLim(2), nContour);
+        vv = linspace(vLim(1), vLim(2), nContour);
+        [Ug, Vg] = meshgrid(uv, vv);
+        C = contourc(uv, vv, G(Ug, Vg), [0 0]);
+        u = [];  v = [];
+        k = 1;
+        while k < size(C, 2)
+            m = C(2, k);
+            u = [u, C(1, k+1:k+m), NaN]; %#ok<AGROW>
+            v = [v, C(2, k+1:k+m), NaN]; %#ok<AGROW>
+            k = k + m + 1;
+        end
+    end
+
     function drawExample(idx)
         cla(app.ax)
         legend(app.ax, 'off')
+        axis(app.ax, 'normal')
+        equalAxes = false;
 
         switch idx
             case 1  % Helix with the unit tangent vector at the end
-                t = linspace(0, 5*pi, 200);
+                t = linspace(0, 5*pi, nCurve);
                 r = @(t) [cos(t); sin(t); t];
                 R = r(t);
                 plot3(app.ax, R(1,:), R(2,:), R(3,:), 'b', 'LineWidth', 2)
@@ -51,20 +72,22 @@ app = uiFigure(exampleNames{exampleIdx}, 1);
                 tp = t(end);
                 P  = r(tp);
                 T  = Diff_f_unit(r, tp);
-                quiver3(app.ax, P(1), P(2), P(3), T(1), T(2), T(3), 0.2, 'b', ...
-                    'MaxHeadSize', 3, 'LineWidth', 2)
+                % arrow length relative to the size of the curve
+                L = 0.1*max(max(R, [], 2) - min(R, [], 2));
+                quiver3(app.ax, P(1), P(2), P(3), L*T(1), L*T(2), L*T(3), 0, 'b', ...
+                    'MaxHeadSize', 1, 'LineWidth', 2)
                 view(app.ax, 3)
 
             case 2  % z = x^2 + y^2 meets z = 2 - y
                 [x, y] = meshgrid(linspace(-2,2,100), linspace(-3,2,100));
-                t = linspace(0, 2*pi, 500);
 
                 surf(app.ax, x, y, x.^2 + y.^2, ...
                     'FaceAlpha', 0.3, 'FaceColor', surfColor, 'EdgeColor', 'none')
                 surf(app.ax, x, y, 2 - y, ...
                     'FaceAlpha', 0.5, 'FaceColor', planeColor, 'EdgeColor', 'none')
-                plot3(app.ax, 3/2*cos(t), -1/2 + 3/2*sin(t), 5/2 - 3/2*sin(t), ...
-                    'k', 'LineWidth', 2)
+                % Intersection: points where x^2 + y^2 = 2 - y, with z = 2 - y
+                [xi, yi] = zeroContour(@(x, y) x.^2 + y.^2 - (2 - y), [-2 2], [-3 2]);
+                plot3(app.ax, xi, yi, 2 - yi, 'k', 'LineWidth', 2)
 
                 legend(app.ax, 'Paraboloid: $z = x^2 + y^2$', ...
                     'Plane: $z = 2 - y$', 'Intersection')
@@ -80,8 +103,9 @@ app = uiFigure(exampleNames{exampleIdx}, 1);
                 surf(app.ax, y, y, z, ...
                     'FaceAlpha', 0.5, 'FaceColor', planeColor, 'EdgeColor', 'none')
 
-                t = linspace(0, 2*pi, 100);
-                plot3(app.ax, 2 + 2*cos(t), 2 + 2*cos(t), 2*sin(t), 'k', 'LineWidth', 2)
+                % Intersection: points where (x^2 + z^2)/4 = x, with y = x
+                [xi, zi] = zeroContour(@(x, z) (x.^2 + z.^2)/4 - x, [-3 5], [-3 5]);
+                plot3(app.ax, xi, xi, zi, 'k', 'LineWidth', 2)
 
                 legend(app.ax, 'Paraboloid: $z^2 = 4y - x^2$', ...
                     'Plane: $y = x$', 'Intersection')
@@ -107,9 +131,13 @@ app = uiFigure(exampleNames{exampleIdx}, 1);
                               13*cos(t) - 5*cos(2*t) - 2*cos(3*t) - cos(4*t), ...
                               2.5*sin(t), 'r', 'LineWidth', 2)
                 view(app.ax, 45, 25)   % hides what it is to start
+                equalAxes = true;
         end
 
         Pretty_Plot(app.ax)
+        if equalAxes
+            axis(app.ax, 'equal')
+        end
         title(app.ax, exampleNames{idx})
         app.fig.Name = exampleNames{idx};
     end
