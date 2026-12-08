@@ -16,6 +16,12 @@ close all
 tlims = [0, pi];
 t0    = pi/2;
 
+% Sizes relative to the extent (largest side) of the curve's bounding box
+vecFrac   = 0.25;   % T, N, B arrows
+dirFrac   = 0.15;   % direction arrow at the end of the curve
+planeFrac = 0.25;   % half-size of the normal and osculating planes
+padFrac   = 0.3;    % axis padding around the curve
+
 % Starting toggle state
 Constant_curve     = true;
 ShowOscCircle      = false;
@@ -63,8 +69,8 @@ hOscP  = surf(app.ax, NaN(10), NaN(10), NaN(10), 'FaceAlpha', 0.2, ...
 legend(app.ax, [hT, hN, hB], ...
     {'$\vec{T}$ (unit tangent)', '$\vec{N}$ (unit normal)', '$\vec{B} = \vec{T}\times\vec{N}$'}, 'FontSize', 16, 'AutoUpdate', 'off')
 
-L = 0.5; % plane half-size
-[uP, vP] = meshgrid(linspace(-L, L, 10));
+% Sizes that depend on the curve are set by plot_curve
+extent = 1;  uP = [];  vP = [];
 th = linspace(0, 2*pi, 100)';
 
 tFine = linspace(tlims(1), tlims(2), 600)';   % sampled curve, shared with the drag code
@@ -73,11 +79,19 @@ rMat  = [];
     function plot_curve()
         rMat  = get_curve(tFine);
         set(hCurve, 'XData', rMat(:,1), 'YData', rMat(:,2), 'ZData', rMat(:,3));
-        tmax = tlims(2);
-        % direction arrow at the end of the curve
-        h = 0.1;
-        vec = (get_curve(tmax + h)-get_curve(tmax))/h;
+        % Curve size, plane grid and fixed axis limits for this curve
+        lo = min(rMat, [], 1);  hi = max(rMat, [], 1);
+        extent = max(hi - lo);
+        hw     = extent*(0.5 + padFrac);
+        c      = (lo + hi)/2;
+        set(app.ax, 'XLim', c(1) + hw*[-1 1], 'YLim', c(2) + hw*[-1 1], 'ZLim', c(3) + hw*[-1 1])
+        [uP, vP] = meshgrid(linspace(-planeFrac*extent, planeFrac*extent, 10));
+
+        % direction arrow at the end of the curve (tangent r'(tmax))
+        tmax  = tlims(2);
         point = get_curve(tmax);
+        vec   = Diff_f(@get_curve, tmax);
+        vec   = dirFrac*extent*vec/norm(vec);
         set(hDir, 'XData', point(1), 'YData', point(2), 'ZData', point(3), ...
             'UData', vec(1), 'VData', vec(2), 'WData', vec(3));
     end
@@ -91,12 +105,12 @@ rMat  = [];
         B = cross(r1, r2); B = B / norm(B);
         N = cross(B, T);
 
-        s = 0.5; % vector display scale
+        vecScale = vecFrac*extent; % vector display scale
 
         set(hPt, 'XData', r(1), 'YData', r(2), 'ZData', r(3));
-        set(hT, 'XData', r(1), 'YData', r(2), 'ZData', r(3), 'UData', T(1)*s, 'VData', T(2)*s, 'WData', T(3)*s);
-        set(hN, 'XData', r(1), 'YData', r(2), 'ZData', r(3), 'UData', N(1)*s, 'VData', N(2)*s, 'WData', N(3)*s);
-        set(hB, 'XData', r(1), 'YData', r(2), 'ZData', r(3), 'UData', B(1)*s, 'VData', B(2)*s, 'WData', B(3)*s);
+        set(hT, 'XData', r(1), 'YData', r(2), 'ZData', r(3), 'UData', T(1)*vecScale, 'VData', T(2)*vecScale, 'WData', T(3)*vecScale);
+        set(hN, 'XData', r(1), 'YData', r(2), 'ZData', r(3), 'UData', N(1)*vecScale, 'VData', N(2)*vecScale, 'WData', N(3)*vecScale);
+        set(hB, 'XData', r(1), 'YData', r(2), 'ZData', r(3), 'UData', B(1)*vecScale, 'VData', B(2)*vecScale, 'WData', B(3)*vecScale);
 
         % Osculating circle: radius 1/kappa, centre r + N/kappa, in the T-N plane
         if ShowOscCircle && kappa > 1e-10
@@ -126,7 +140,7 @@ rMat  = [];
             set(hOscP, 'Visible', 'off');
         end
 
-        title(app.ax, sprintf('3D Curvature and Frenet Frame: $\\kappa = %.4f$', kappa))
+        title(app.ax, {sprintf('3D Curvature and Frenet Frame: $\\kappa = %.4f$', kappa), 'Drag the black point along the curve'})
     end
 
 plot_curve();
@@ -136,36 +150,16 @@ update_frenet(t0);
 NumControls = 5;
 
 tSlider = app.addControl('slider', '$t = $', 1, NumControls, @updateSlider, ...
-    'Default', t0, 'Min', tlims(1), 'Max', tlims(2));
+    'Default', t0, 'Min', tlims(1), 'Max', tlims(2), 'Number_format', '%.2f');
 
     function updateSlider(~, ~)
         update_frenet(tSlider.Value);
     end
 
 % Dragging: click/drag in the axes snaps the point to the sampled t nearest the mouse ray
-set(app.ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
-disableDefaultInteractivity(app.ax)
-app.ax.ButtonDownFcn = @startDrag;
+Drag_Point_On_Curve(app.ax, @() rMat, tFine, @moveToT, 'TLims', [tSlider.Min tSlider.Max]);
 
-    function startDrag(~, ~)
-        doDrag();                                % a click alone moves the point
-        app.fig.WindowButtonMotionFcn = @doDrag;
-        app.fig.WindowButtonUpFcn     = @stopDrag;
-    end
-
-    function stopDrag(~, ~)
-        app.fig.WindowButtonMotionFcn = '';
-        app.fig.WindowButtonUpFcn     = '';
-    end
-
-    function doDrag(~, ~)
-        cp = app.ax.CurrentPoint;                % row 1 = front, row 2 = back
-        p0 = cp(1,:);
-        d  = cp(2,:) - cp(1,:);                  % mouse ray direction
-        w  = rMat - p0;                          % N x 3, curve points relative to ray start
-        d2 = sum(w.^2, 2) - (w*d.').^2 / (d*d.');   % squared distance to the ray's line
-        [~, k] = min(d2);
-        t = min(max(tFine(k), tSlider.Min), tSlider.Max);
+    function moveToT(t, ~, ~, ~)
         app.UpdateUISlider(tSlider, t);
         update_frenet(t);
     end
