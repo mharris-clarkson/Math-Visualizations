@@ -27,6 +27,7 @@ resHigh = 200;      % resolution of the reference surface / "true" area
 resLow0 = 1;        % initial N
 resMax  = 50;       % largest N on the slider
 arrowLen = 0.2;     % length of the normal / fx / fy arrows
+viewAngle = [-38, 20];   % [azimuth, elevation] of the 3D view
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
@@ -36,13 +37,14 @@ ax = app.ax(1);
 Pretty_Plot(ax)
 axis(ax, 'equal')
 xlim(ax, xlims); ylim(ax, ylims)
-view(ax, -38, 20)
+view(ax, viewAngle(1), viewAngle(2))
 
 %% Reference surface and "true" surface area
 [XH, YH] = meshgrid(linspace(xlims(1), xlims(2), resHigh), ...
                     linspace(ylims(1), ylims(2), resHigh));
 ZH = f(XH, YH);
-surf(ax, XH, YH, ZH, 'FaceAlpha', 0.5, 'EdgeColor', 'none');
+surf(ax, XH, YH, ZH, ZH, 'FaceAlpha', 0.5, 'EdgeColor', 'none');
+Pretty_Color_Positive(ax, ZH);
 
 dxH = XH(1,2) - XH(1,1);
 dyH = YH(2,1) - YH(1,1);
