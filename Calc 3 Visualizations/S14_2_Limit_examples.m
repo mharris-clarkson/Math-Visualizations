@@ -47,7 +47,7 @@ app = uiFigure('Path-Dependent Limits at $(0,0)$', 1);
 %% State
 k = 1;          % current example
 zLift = 0;      % set from the surface's height range
-lastKey = "";   % example/path/end state the title was last built for
+lastKey = '';   % example/path/end state the title was last built for
 
 %% Make the initial plots
 [xg, yg] = meshgrid(linspace(xmin, xmax, nGrid));
@@ -141,7 +141,7 @@ updatePlot();
 
         % At either end the path (and so the title) no longer changes
         key = sprintf('%d%d%d%d', k, isParabola, atMax, atMin);
-        if (atMax || atMin) && key == lastKey
+        if (atMax || atMin) && strcmp(key, lastKey)
             return
         end
         lastKey = key;
