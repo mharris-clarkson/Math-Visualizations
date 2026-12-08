@@ -24,8 +24,12 @@ function S15_2_Iterated_Integral_General_Region()
 close all
 
 %% User parameters for math objects
-inRegion = @(x,y) (x >= 0) & (x <= 1) & (y >= x.^3) & (y <= sqrt(max(x,0)));
-f  = @(x,y) (x.*y) .* inRegion(x,y);     % 0 outside the region
+yLo = @(x) x.^3;                % lower boundary curve (blue)
+yHi = @(x) sqrt(max(x,0));      % upper boundary curve (red)
+xRegion  = [0, 1];              % x-range of the region
+inRegion = @(x,y) (x >= xRegion(1)) & (x <= xRegion(2)) & (y >= yLo(x)) & (y <= yHi(x));
+fRaw = @(x,y) x.*y;
+f    = @(x,y) fRaw(x,y) .* inRegion(x,y);     % 0 outside the region
 
 xlims = [-0.01, 1.01]; Nx = 300;
 ylims = [-0.01, 1.01]; Ny = 300;
@@ -40,6 +44,9 @@ axis(app.ax, 'equal')
 view(app.ax, 3)
 
 %% Precompute math
+% Exact volume over the region from the boundary curves
+exactVolume = integral2(fRaw, xRegion(1), xRegion(2), yLo, yHi, 'AbsTol', 1e-12, 'RelTol', 1e-10);
+
 xvec = linspace(xlims(1), xlims(2), Nx);
 yvec = linspace(ylims(1), ylims(2), Ny);
 dx   = xvec(2) - xvec(1);
@@ -65,18 +72,19 @@ purple = [0.55 0 0.85];
 %% Static graphics
 Zs = Z;
 Zs(~inRegion(X, Y)) = NaN;   % surface only over the region
-surf(app.ax, X, Y, Zs, 'FaceColor', [0.95 0.75 0.10], 'EdgeColor', 'none', ...
-    'FaceAlpha', 0.8)
+surf(app.ax, X, Y, Zs, Zs, 'EdgeColor', 'none', 'FaceAlpha', 0.8)
+colormap(app.ax, Pretty_Colormap('amp'))
 Pretty_Plot(app.ax)
+zlabel(app.ax, '$f(x,y)$')
 xlim(app.ax, xlims); ylim(app.ax, ylims); zlim(app.ax, [0, 1.03*zTop])
 
 % Bounding curtains: red y = sqrt(x), blue y = x^3
-xc = linspace(0, 1, 200);
+xc = linspace(xRegion(1), xRegion(2), 200);
+yRed  = yHi(xc);
+yBlue = yLo(xc);
 % Curtain heights follow the surface along each boundary curve
-zcRed  = [zeros(1, numel(xc)); xc.*sqrt(xc)];
-zcBlue = [zeros(1, numel(xc)); xc.*xc.^3];
-yRed  = sqrt(xc);
-yBlue = xc.^3;
+zcRed  = [zeros(1, numel(xc)); fRaw(xc, yRed)];
+zcBlue = [zeros(1, numel(xc)); fRaw(xc, yBlue)];
 surf(app.ax, [xc; xc], [yRed; yRed],   zcRed, 'FaceColor', 'r', ...
     'FaceAlpha', 0.1, 'EdgeColor', 'none');
 surf(app.ax, [xc; xc], [yBlue; yBlue], zcBlue, 'FaceColor', 'b', ...
@@ -202,13 +210,13 @@ end
 % Title: the iterated integral in the current order and its value
 function updateTitle()
     if xInner
-        orderStr = '$\int_0^1\!\int_{y^2}^{y^{1/3}} xy\,dx\,dy$ (inner integral in $x$)';
+        orderStr = '$\int\!\!\int_R f\,dx\,dy$ (inner integral in $x$)';
     else
-        orderStr = '$\int_0^1\!\int_{x^3}^{\sqrt{x}} xy\,dy\,dx$ (inner integral in $y$)';
+        orderStr = '$\int\!\!\int_R f\,dy\,dx$ (inner integral in $y$)';
     end
     title(app.ax, {['Iterated integral over a non-rectangular region: ' orderStr], ...
-        sprintf('Volume from the slices $\\approx %.4f$, \\quad exact $\\frac{5}{48} = %.4f$', ...
-        total, 5/48)})
+        sprintf('Volume from the slices $\\approx %.4f$, exact $= %.4f$', ...
+        total, exactVolume)})
 end
 
 function toggleWallCurve(~, ~)
