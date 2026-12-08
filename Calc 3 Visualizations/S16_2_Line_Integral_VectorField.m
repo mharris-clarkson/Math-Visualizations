@@ -46,10 +46,14 @@ n_max = 50;     % largest finite n on the slider. One step past it is "infinity"
 N_inf = 1000;   % number of chords used to represent n -> infinity
 nCols     = 9;    % field arrows across the plot
 arrowFrac = 0.9;  % longest arrow / grid spacing on screen
+nArcFull  = 5001; % points for the "exact" integral (full quality)
+nArcDrag  = 501;  % coarser grid used while a control point is dragged
 
 % Plot window (the control points are kept inside it)
 xLims = [-1.5 1.7];
 yLims = [-0.3 1.55];
+dragMargin = 0.05;       % control points stay this far inside the window
+arrowInset = 0.08;       % field arrows start this fraction of the window in
 
 % Colors
 colorPos = [0 0 0.6];    % dark blue  -- positive dot product
@@ -78,7 +82,8 @@ reversed = false; % orientation of C. false = A to B (first to last control poin
 
 % Spline through the control points, its arc length and the exact integral
 % (for the default orientation)
-    function updateCurve()
+    function updateCurve(nArc)
+        tArc = linspace(0, 1, nArc);
         d   = max(hypot(diff(px), diff(py)), 1e-6);  % avoid repeated knots
         tp  = [0, cumsum(d)]/sum(d);                 % chord-length parameter
         ppx = spline(tp, px);
@@ -156,14 +161,9 @@ xlabel(axBar, 'Arc length $s$ along $C$')
 
 %% Precompute math for updates
 % Fine parameter grid for the arc length and the exact integral
-tArc = linspace(0, 1, 5001);
+tArc = [];
 ppx = []; ppy = []; sArc = []; L = []; I_default = [];
-updateCurve();
-
-%% Dragging: clicks in the left axes grab the nearest control point
-set(axXY.Children, 'HitTest', 'off', 'PickableParts', 'none')
-axXY.ButtonDownFcn = @startDrag;
-dragIdx = [];
+updateCurve(nArcFull);
 
 %% Build UI
 NumControls = 2;
@@ -188,29 +188,20 @@ buildField();
 
 updatePlot()
 
+%% Dragging: clicks in the left axes grab the nearest control point
+% (coarse exact integral while dragging, full quality on release)
+Drag_Control_Points(axXY, hCP, @movePoint, ...
+    'XLims', xLims + dragMargin*[1 -1], 'YLims', yLims + dragMargin*[1 -1], ...
+    'OnRelease', @releasePoint)
+
 %% Functions for UI elements
-% Field arrows on a grid that is even on screen, scaled in pixels so they
-% point the way F does on screen and never touch
+% Field arrows on a grid that is even on screen (see Field_Arrows_On_Screen);
+% the grid range comes from the plot window
     function buildField()
-        delete(hField(isgraphics(hField)))
-        pos  = getpixelposition(axXY);
-        ppuX = pos(3)/diff(xlim(axXY));   % pixels per data unit in x
-        ppuY = pos(4)/diff(ylim(axXY));   % pixels per data unit in y
-        if ~(ppuX > 0 && ppuY > 0)
-            return
-        end
-        xs = linspace(-1.35, 1.35, nCols);
-        hp = (xs(2) - xs(1))*ppuX;        % grid spacing in pixels
-        dy = hp/ppuY;                     % the same spacing on screen in y
-        ys = (ceil(-0.2/dy):floor(1.3/dy))*dy;
-        [xg, yg] = meshgrid(xs, ys);
-        u = Fx(xg, yg);
-        v = Fy(xg, yg);
-        k = arrowFrac*hp/max(hypot(u(:), v(:))); % pixels per unit of F
-        hField = quiver(axXY, xg, yg, k*u/ppuX, k*v/ppuY, 0, 'k', ...
-            'LineWidth', 1.3, 'MaxHeadSize', 0.6, 'AutoScale', 'off', ...
-            'HitTest', 'off', 'PickableParts', 'none');
-        uistack(hField, 'bottom')
+        xg = xLims + arrowInset*diff(xLims)*[1 -1];
+        yg = yLims + arrowInset*diff(yLims)*[1 -1];
+        hField = Field_Arrows_On_Screen(axXY, Fx, Fy, xg, yg, nCols, ...
+            'Handle', hField, 'ArrowFrac', arrowFrac);
     end
 
     function toggleOrientation(~, ~)
@@ -218,31 +209,16 @@ updatePlot()
         updatePlot()
     end
 
-% Grab the control point nearest the click (distance in plot fractions)
-    function startDrag(~, ~)
-        P = axXY.CurrentPoint(1, 1:2);
-        d = hypot((px - P(1))/diff(xLims), (py - P(2))/diff(yLims));
-        [dMin, idx] = min(d);
-        if dMin < 0.05
-            dragIdx = idx;
-            app.fig.WindowButtonMotionFcn = @doDrag;
-            app.fig.WindowButtonUpFcn     = @stopDrag;
-        end
-    end
-
-    function doDrag(~, ~)
-        if isempty(dragIdx), return, end
-        P = axXY.CurrentPoint(1, 1:2);
-        px(dragIdx) = min(max(P(1), xLims(1) + 0.05), xLims(2) - 0.05);
-        py(dragIdx) = min(max(P(2), yLims(1) + 0.05), yLims(2) - 0.05);
-        updateCurve();
+    function movePoint(i, x, y)
+        px(i) = x;
+        py(i) = y;
+        updateCurve(nArcDrag);
         updatePlot();
     end
 
-    function stopDrag(~, ~)
-        dragIdx = [];
-        app.fig.WindowButtonMotionFcn = '';
-        app.fig.WindowButtonUpFcn     = '';
+    function releasePoint(~)
+        updateCurve(nArcFull);
+        updatePlot();
     end
 
 %% Main Draw update function. All initial plot functions are updated below.
