@@ -48,8 +48,8 @@ distanceMin = 1.5;      % must stay above 1 (the largest |w| of a vertex)
 distanceMax = 6;
 
 % Animation
-theta0      = 0;        % starting angle (degrees)
-dTheta      = 360/400;  % degrees per frame (400 frames per full turn)
+theta0      = 0;        % starting angle (radians)
+dTheta      = 2*pi/400; % radians per frame (400 frames per full turn)
 framePeriod = 0.03;     % seconds between frames (raise on slow computers)
 
 % Look
@@ -119,7 +119,7 @@ for d = 1:n
 end
 
 %% ============== Make the initial plots =================================
-proj = project(vertices * totalRotation(deg2rad(theta0)).', distance0);
+proj = project(vertices * totalRotation(theta0).', distance0);
 
 hEdges = gobjects(1, n);
 for d = 1:n
@@ -148,8 +148,7 @@ app.fig.DeleteFcn = @(~,~) cleanupTimer();
 NumControls = 3 + nPlanes;
 
 thetaSlider = app.addControl('slider', '$\theta = $', 1, NumControls, @updatePlot, ...
-    'Default', theta0, 'Min', 0, 'Max', 360, ...
-    'Number_format', '%.0f', 'AddToEnd', '$^\circ$');
+    'Default', theta0, 'Min', 0, 'Max', 2*pi, 'Number_format', 'pi');
 
 distSlider = app.addControl('slider', 'Viewer distance $d = $', 2, NumControls, @updatePlot, ...
     'Default', distance0, 'Min', distanceMin, 'Max', distanceMax);
@@ -200,7 +199,7 @@ updatePlot();
 % One animation frame: advance the slider and redraw
     function timerStep(~, ~)
         if ~isvalid(app.fig), cleanupTimer(); return, end
-        thetaSlider.Value = mod(thetaSlider.Value + dTheta, 360);
+        thetaSlider.Value = mod(thetaSlider.Value + dTheta, 2*pi);
         updatePlot();
     end
 
@@ -213,7 +212,7 @@ updatePlot();
 
 %% Main Draw update function. All initial plot functions are updated below.
     function updatePlot(~, ~)
-        rotated = vertices * totalRotation(deg2rad(thetaSlider.Value)).';
+        rotated = vertices * totalRotation(thetaSlider.Value).';
         proj    = project(rotated, distSlider.Value);
         for d = 1:n
             [X, Y, Z] = edgeLines(proj, edgesByDir{d});
