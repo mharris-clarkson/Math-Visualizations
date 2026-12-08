@@ -2,17 +2,16 @@ function S15_2_Double_Integral_General_Region()
 %% Double Integral over a General (Curvy) Region
 % Visualizes a Riemann-sum approximation to the double integral of a bump
 % function over a leaf-shaped region bounded by a closed curve through the
-% origin, compared against a fine-grid estimate of the exact integral. A
-% slider controls grid resolution; a button shows the surface f only over
-% the region (as in the S15_3 double-integral demos).
+% origin, compared against the exact integral over the region. A slider
+% controls grid resolution; a button shows the surface f only over
+% the region (as in the S15_3 double-integral demos). Shares
+% DoubleIntegralCurvyEngine with the S15_3 demos.
 %
 %% Author Info
 %
 % Ported/cleaned up by Claude from an original visualization written by
 % Dr Matthew Harris, assistant professor at Clarkson University,
 % for MA 231: Calculus 3.
-
-close all
 
 %% User parameters for math objects
 r2 = @(x,y) x.^2 + y.^2;
@@ -22,124 +21,36 @@ f  = @(x,y) (r2(x,y)<1) .* f(x,y);
 N0   = 1;    % initial number of subdivisions per side
 Nmax = 25;   % slider upper bound
 
-prismColor = [0.85, 0.85, 0.85];
-resSurf    = 250;   % surface plotting resolution
-
-%% ==== Below this we build the UI, compute math, and wire up controls ====
-run('setup.m')
-app = uiFigure('Double Integral over Curvy Region', 1);
-view(app.ax, 57, 60)
-
 %% Region boundary: leaf-like closed curve passing through the origin
 theta = linspace(0, pi, 300);
 Xc = (theta - pi/2)/pi/2;
 Yc = sin(theta) + 0.3*sin(2*theta);
+[Xb, Yb, xlims, ylims] = Region_Boundary_From_Curve(Xc, Yc);
 
-% Re-space the positive-x half so it starts exactly at x = 0
-posX    = Xc >= 0;
-Xc(posX) = linspace(0, max(Xc), nnz(posX));
+%% Run the shared engine (exact value from Polygon_Integral)
+run('setup.m')
+DoubleIntegralCurvyEngine('Double Integral over Curvy Region', ...
+    f, Xb, Yb, xlims, ylims, [57, 60], N0, Nmax, '$N = $', @buildCells, ...
+    'MaskButton', true)
 
-% Shift so the curve passes through the origin, and close it
-Xb = Xc - Xc(1);
-Yb = Yc - Yc(1);
-if Xb(1) ~= Xb(end)
-    Xb(end+1) = Xb(1);
-    Yb(end+1) = Yb(1);
-end
-
-xlims = [min(Xb), max(Xb)];
-ylims = [min(Yb), max(Yb)];
-
-%% Exact integral over the region
-exactIntegral = Polygon_Integral(f, Xb, Yb);
-
-%% Surface
-[xs, ys] = meshgrid(linspace(xlims(1), xlims(2), resSurf), ...
-                     linspace(ylims(1), ylims(2), resSurf));
-zs       = f(xs, ys);
-% Same surface with NaN outside the region
-zsRegion = zs;
-zsRegion(~Inside_Polygon_Grid(xs, ys, Xb, Yb)) = NaN;
-
-hSurf = surf(app.ax, xs, ys, zs, zs, 'EdgeColor', 'none', 'FaceAlpha', 0.95);
-Pretty_Color_Positive(app.ax, zs);
-Pretty_Plot(app.ax)
-zlabel(app.ax, 'f(x,y)')
-
-%% Vertical boundary curtain along the region's edge
-zmax = max(zs(:));
-nSeg = numel(Xb) - 1;
-V = [Xb(1:end-1).', Yb(1:end-1).', zeros(nSeg,1); ...
-     Xb(2:end).',   Yb(2:end).',   zeros(nSeg,1); ...
-     Xb(2:end).',   Yb(2:end).',   zmax*ones(nSeg,1); ...
-     Xb(1:end-1).', Yb(1:end-1).', zmax*ones(nSeg,1)];
-curtainFaces = (1:nSeg).' + [0, nSeg, 2*nSeg, 3*nSeg];
-patch(app.ax, 'Faces', curtainFaces, 'Vertices', V, ...
-    'FaceColor', 'k', 'FaceAlpha', 0.3, 'EdgeColor', 'k');
-
-%% Riemann prisms: created once, updated in place
-PrismBottom = patch(app.ax, 'Faces', zeros(0,4), 'Vertices', zeros(0,3), ...
-    'FaceColor', prismColor, 'EdgeColor', 'k', 'FaceAlpha', 0.25);
-PrismSide   = patch(app.ax, 'Faces', zeros(0,4), 'Vertices', zeros(0,3), ...
-    'FaceColor', prismColor, 'EdgeColor', 'k', 'FaceAlpha', 0.6);
-PrismTop    = patch(app.ax, 'Faces', zeros(0,4), 'Vertices', zeros(0,3), ...
-    'FaceColor', prismColor, 'EdgeColor', 'k', 'FaceAlpha', 0.9);
-SamplePts   = plot3(app.ax, NaN, NaN, NaN, 'ko', ...
-    'MarkerFaceColor', 'k', 'MarkerSize', 4);
-Ncurrent    = NaN;
-
-redraw(N0)
-
-%% Build UI
-NumControls = 2;
-nSlider = app.addControl('slider', '$N = $', 1, NumControls, @updatePlot, ...
-'colOrRow', 'row', 'Default', N0, 'Min', 1, 'Max', Nmax, 'Number_format', '%d');
-btnMask = app.addControl('button', '', 2, NumControls, @toggleMask, ...
-'colOrRow', 'row', 'Toggle', ["Show $f$ only over the region", "Show $f$ everywhere"]);
-
-%% Callbacks
-function updatePlot(~, ~)
-    redraw(round(nSlider.Value))
-end
-
-% Surface over the region only, or over the whole window
-function toggleMask(~, ~)
-    if btnMask.Value
-        hSurf.ZData = zsRegion;
-    else
-        hSurf.ZData = zs;
-    end
-end
-
-%% Riemann-prism builder (cells whose centres are inside the region)
-function redraw(Nside)
-    if Nside == Ncurrent, return, end
-    Ncurrent = Nside;
-
-    dx = (xlims(2) - xlims(1))/Nside;
-    dy = (ylims(2) - ylims(1))/Nside;
+%% Cell builder: axis-aligned prisms whose centres are inside the region
+function [layers, X, Y, Z, titleStr] = buildCells(Nside, exactIntegral)
+    dx = (xlims(2)-xlims(1))/Nside;
+    dy = (ylims(2)-ylims(1))/Nside;
     [x, y] = meshgrid(linspace(xlims(1)+dx/2, xlims(2)-dx/2, Nside), ...
                        linspace(ylims(1)+dy/2, ylims(2)-dy/2, Nside));
+    inside = Inside_Polygon_Grid(x, y, Xb, Yb);
+    X = x(inside); Y = y(inside); Z = f(X, Y);
 
-    inside = inpolygon(x, y, Xb, Yb);
-    x = x(inside);
-    y = y(inside);
-    z = f(x, y);
+    [V, bottomFaces, topFaces, sideFaces] = buildPrismMesh(X, Y, Z, dx, dy);
+    layers = struct('Faces', {bottomFaces, sideFaces, topFaces}, ...
+                     'Vertices', {V, V, V}, ...
+                     'FaceAlpha', {0.25, 0.6, 0.9});
 
-    totalCubes      = numel(x);
-    integral_approx = sum(z)*dx*dy;
-
-    [V, bottomFaces, topFaces, sideFaces] = buildPrismMesh(x, y, z, dx, dy);
-
-    set(PrismBottom, 'Vertices', V, 'Faces', bottomFaces)
-    set(PrismSide,   'Vertices', V, 'Faces', sideFaces)
-    set(PrismTop,    'Vertices', V, 'Faces', topFaces)
-    set(SamplePts,   'XData', x, 'YData', y, 'ZData', z)
-
-    title(app.ax, splitlines(sprintf(['Double Integral Approximation over Curvy Region\n' ...
+    titleStr = splitlines(sprintf(['Double Integral Approximation over Curvy Region\n' ...
         'Number cubes = %d   Cubes inside region = %d\n' ...
         'Riemann Approx = %.6f   $|$   Exact = %.6f'], ...
-        Nside^2, totalCubes, integral_approx, exactIntegral)))
+        Nside^2, numel(X), sum(Z)*dx*dy, exactIntegral));
 end
 
 end
