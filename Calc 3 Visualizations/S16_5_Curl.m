@@ -18,16 +18,16 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-% Each field F = (P, Q) comes with its exact curl dQ/dx - dP/dy.
+% Each field is F = (P, Q); its curl dQ/dx - dP/dy is computed numerically
+% (curl2_f), so only P and Q need to be edited.
 fieldNames = {'Shear', 'Rotation', 'Curl-free'};
 fieldsP    = {@(x,y) 0*x,      @(x,y) -y,      @(x,y) x};
 fieldsQ    = {@(x,y) x.^2,     @(x,y)  x,      @(x,y) y};
-fieldsCurl = {@(x,y) 2*x,      @(x,y) 2+0*x,   @(x,y) 0*x};
 
 lims = [-2 2];                       % window for both x and y
 pts  = [-1 0; 0 0; 1 0];             % starting wheel centers
 spin = 0.10;                         % radians per frame at curl = 2 (spin is curl/2)
-framePause = 0.03;                   % seconds between frames
+framePause = 0.03;                   % seconds between frames (timer period)
 wheelFrac  = 0.045;                  % wheel arm length as a fraction of the smaller panel side
 nRing      = 8;                      % arrows in the ring around each wheel
 ringFrac   = 1.9;                    % ring radius in wheel arm lengths
@@ -53,8 +53,8 @@ yvec = linspace(lims(1), lims(2), 300);
 [Xg, Yg] = meshgrid(xvec, yvec);
 % One color range for all fields: 1.125 times the largest curl of any field
 climAll = 0;
-for j = 1:numel(fieldsCurl)
-    climAll = max(climAll, max(abs(reshape(fieldsCurl{j}(Xg, Yg), [], 1))));
+for j = 1:numel(fieldsP)
+    climAll = max(climAll, max(abs(reshape(curl2_f(fieldsP{j}, fieldsQ{j}, Xg, Yg), [], 1))));
 end
 climAll = 1.125*max(climAll, 1);
 hImg = imagesc(ax, xvec, yvec, zeros(300));
@@ -65,7 +65,7 @@ cb.Label.String = '$\mathrm{curl}\,\vec{F}$';
 cb.Label.Interpreter = 'latex';
 cb.Label.FontSize = 18;
 
-hField = gobjects(0);                % background field, drawn by buildField
+hField = gobjects(0);                % background field, made once by buildField
 kF = 1;                              % pixels per unit of F, set by buildField
 
 % Wheels, their hubs, the rings of field arrows and the curl readouts
@@ -119,19 +119,18 @@ fP = []; fQ = []; fCurl = [];
 drawnow
 setField(1);
 
-%% Animation: the wheels turn until the window is closed
-while ishghandle(app.fig)
-    drawWheels();
-    drawnow limitrate
-    pause(framePause)
-end
+%% Animation: a timer turns the wheels until the window is closed
+tmr = timer('ExecutionMode', 'fixedRate', 'Period', framePause, ...
+    'BusyMode', 'drop', 'TimerFcn', @(~,~) tick());
+app.fig.DeleteFcn = @(~,~) stopTimer();
+start(tmr)
 
 %% Functions for UI elements
 % Switch to field number idx
     function setField(idx)
         fP = fieldsP{idx};
         fQ = fieldsQ{idx};
-        fCurl = fieldsCurl{idx};
+        fCurl = @(x,y) curl2_f(fP, fQ, x, y);
         curlGrid = fCurl(Xg, Yg);
         set(hImg, 'CData', curlGrid);
         clim(ax, climAll*[-1 1]);
@@ -144,37 +143,44 @@ end
         drawWheels();
     end
 
+% One frame of the animation (called by the timer)
+    function tick()
+        if ~ishghandle(ax), return, end
+        drawWheels();
+        drawnow limitrate
+    end
+
+    function stopTimer()
+        if isvalid(tmr)
+            stop(tmr)
+            delete(tmr)
+        end
+    end
+
 % Background field on a grid that is even on screen, scaled in pixels so
-% each arrow points the way F does on screen
+% each arrow points the way F does on screen. Made once, then updated in place.
     function buildField()
         layoutDirty = true;
-        delete(hField(isgraphics(hField)))
         if isempty(fP)
             return
         end
-        bfPos = getpixelposition(ax);
-        bfX = bfPos(3)/diff(xlim(ax));   % pixels per data unit in x
-        bfY = bfPos(4)/diff(ylim(ax));   % pixels per data unit in y
-        if ~(bfX > 0 && bfY > 0)
+        isNew = ~(isscalar(hField) && isgraphics(hField));
+        [hField, kNew] = Field_Arrows_On_Screen(ax, fP, fQ, lims, lims, nCols, ...
+            'Handle', hField, 'ArrowFrac', arrowFrac, 'Color', [0.3 0.3 0.3], ...
+            'LineWidth', 1.1, 'Bottom', false);
+        if isnan(kNew)
             return
         end
-        bfxs = linspace(lims(1), lims(2), nCols);
-        bfhp = (bfxs(2) - bfxs(1))*bfX;  % grid spacing in pixels
-        bfdy = bfhp/bfY;                 % the same spacing on screen in y
-        bfys = (ceil(lims(1)/bfdy):floor(lims(2)/bfdy))*bfdy;
-        [bfxq, bfyq] = meshgrid(bfxs, bfys);
-        bfu = fP(bfxq, bfyq);
-        bfv = fQ(bfxq, bfyq);
-        kF = arrowFrac*bfhp/max(max(hypot(bfu(:), bfv(:))), eps); % pixels per unit of F
-        hField = quiver(ax, bfxq, bfyq, kF*bfu/bfX, kF*bfv/bfY, 0, ...
-            'Color', [0.3 0.3 0.3], 'LineWidth', 1.1, 'MaxHeadSize', 0.6, 'AutoScale', 'off');
-        % Heat map at the bottom, then the field, then the wheels
-        uistack(hField, 'bottom')
-        uistack(hImg, 'bottom')
-        uistack(hRing, 'top')
-        uistack(hArm(:), 'top')
-        uistack(hHub, 'top')
-        uistack(hTxt, 'top')
+        kF = kNew;                       % pixels per unit of F
+        if isNew
+            % Heat map at the bottom, then the field, then the wheels
+            uistack(hField, 'bottom')
+            uistack(hImg, 'bottom')
+            uistack(hRing, 'top')
+            uistack(hArm(:), 'top')
+            uistack(hHub, 'top')
+            uistack(hTxt, 'top')
+        end
     end
 
 % Turn the wheels a little and place them (sized in pixels so they stay round)
