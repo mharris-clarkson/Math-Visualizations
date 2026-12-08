@@ -44,15 +44,12 @@ yLim = [min(y), max(y)];
 
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure('Kelvin-Helmholtz Instability', 1);
-delete(app.ax)  % axes are built by buildAxes
+delete(app.ax)  % axes are built once below
 
 % State
 plotVorticity = false;
-ax_vel   = [];
-ax_vort  = [];
-hImgVel  = [];
-hQuiver  = [];
-hImgVort = [];
+vortLim = max(abs(VORT_store(:)));   % color range over all snapshots
+if vortLim == 0; vortLim = 1; end
 
 %% Build UI first, so the plot area above the controls is known
 NumControls = 2;
@@ -74,60 +71,61 @@ MARGIN_L     = 0.07;
 MARGIN_R     = 0.04;
 GAP          = 0.03;
 
-%% Make the initial plots
-buildAxes()
+%% Build both axes once; the toggle only changes Position/Visible
+idx0 = round(tSlider.Value);
+wBoth   = (1 - MARGIN_L - MARGIN_R - GAP) / 2;
+wSingle = 1 - MARGIN_L - MARGIN_R;
+posVelSingle = [MARGIN_L, PLOT_BOTTOM, wSingle, PLOT_HEIGHT];
+posVelBoth   = [MARGIN_L, PLOT_BOTTOM, wBoth,   PLOT_HEIGHT];
+posVort      = [MARGIN_L + wBoth + GAP, PLOT_BOTTOM, wBoth, PLOT_HEIGHT];
 
-%% Build or rebuild the plot axes
-    function buildAxes()
-        if ~isempty(ax_vel)  && isvalid(ax_vel);  delete(ax_vel);  end
-        if ~isempty(ax_vort) && isvalid(ax_vort); delete(ax_vort); end
+ax_vel  = axes('Parent', app.fig, 'Position', posVelSingle);
+ax_vort = axes('Parent', app.fig, 'Position', posVort);
 
-        idx = round(tSlider.Value);
+% --- Velocity panel ---
+hImgVel = pcolor(ax_vel, x, y, VEL_store(:,:,idx0));
+shading(ax_vel,'interp')
+Pretty_Color_Positive(ax_vel, [0,3]);
+hold(ax_vel, 'on')
+hQuiver = quiver(ax_vel, ...
+    x(1:stride:end), y(1:stride:end), ...
+    scale*U_store(1:stride:end, 1:stride:end, idx0), ...
+    scale*V_store(1:stride:end, 1:stride:end, idx0), ...
+    0, 'k');
+hold(ax_vel, 'off')
+Pretty_Plot(ax_vel)
 
-        if plotVorticity
-            w = (1 - MARGIN_L - MARGIN_R - GAP) / 2;
-            ax_vel  = axes('Parent', app.fig, ...
-                'Position', [MARGIN_L,              PLOT_BOTTOM, w, PLOT_HEIGHT]);
-            ax_vort = axes('Parent', app.fig, ...
-                'Position', [MARGIN_L + w + GAP,    PLOT_BOTTOM, w, PLOT_HEIGHT]);
-        else
-            w = 1 - MARGIN_L - MARGIN_R;
-            ax_vel  = axes('Parent', app.fig, ...
-                'Position', [MARGIN_L, PLOT_BOTTOM, w, PLOT_HEIGHT]);
-            ax_vort = [];
-        end
+% --- Vorticity panel ---
+hImgVort = pcolor(ax_vort, x, y, VORT_store(:,:,idx0));
+shading(ax_vort,'interp')
+Pretty_Color_Centered(ax_vort, [-vortLim/10, vortLim/10]);
+title(ax_vort, 'Vorticity')
+Pretty_Plot(ax_vort)
+ylabel(ax_vort,'')
+yticks(ax_vort,[])
+setVorticityVisible(false)
 
-        % --- Velocity panel ---
-        hImgVel = pcolor(ax_vel, x, y, VEL_store(:,:,idx));
-        shading(ax_vel,'interp')
-        Pretty_Color_Positive(ax_vel, [0,3]);
-        hold(ax_vel, 'on')
-        hQuiver = quiver(ax_vel, ...
-            x(1:stride:end), y(1:stride:end), ...
-            scale*U_store(1:stride:end, 1:stride:end, idx), ...
-            scale*V_store(1:stride:end, 1:stride:end, idx), ...
-            0, 'k');
-        hold(ax_vel, 'off')
-        Pretty_Plot(ax_vel)
-
-        % --- Vorticity panel ---
-        if plotVorticity
-            hImgVort = pcolor(ax_vort, x, y, VORT_store(:,:,idx));
-            shading(ax_vort,'interp')
-            Pretty_Color_Centered(ax_vort, VORT_store(:,:,end));
-            title(ax_vort, 'Vorticity')
-            Pretty_Plot(ax_vort)
-            ylabel(ax_vort,'')
-            yticks(ax_vort,[])
-        end
-
-        updatePlot()
-    end
+updatePlot()
 
 %% Functions for UI elements
+    function setVorticityVisible(tf)
+        if tf
+            set(ax_vel, 'Position', posVelBoth)
+            set(ax_vort, 'Visible', 'on')
+        else
+            set(ax_vel, 'Position', posVelSingle)
+            set(ax_vort, 'Visible', 'off')
+        end
+        % Hide/show everything drawn in the vorticity axes (image, colorbar)
+        set(allchild(ax_vort), 'Visible', matlab.lang.OnOffSwitchState(tf))
+        cb = ax_vort.Colorbar;
+        if ~isempty(cb); cb.Visible = matlab.lang.OnOffSwitchState(tf); end
+    end
+
     function toggleVorticity(~, ~)
         plotVorticity = logical(btnVort.Value);
-        buildAxes()
+        setVorticityVisible(plotVorticity)
+        updatePlot()
     end
 
     function updateTitle(idx)
