@@ -1,5 +1,6 @@
 function S12_6_quadric_surfaces()
-%% This function plots %   A x^2 + B y^2 + C z^2 + D xy + I z + J = 0
+%% This function plots
+%   A x^2 + B y^2 + C z^2 + D xy + I z + J = 0
 % with sliders for all coefficents
 %
 %% Author Info
@@ -14,7 +15,10 @@ close all
 xrange = [-10,10];
 yrange = xrange;
 zrange = 50*[-1,1];
-Resolution = 25;
+Resolution = 60;
+coefStep   = 0.25;   % coefficient sliders move in steps of this size, so
+                    % special values (such as a cone's J = I^2/(4C)) can be hit exactly
+coneTol    = 1e-8;  % relative tolerance for detecting a cone (K = 0)
 
 % Starting coefficients
 A = 2; B = -2; C = 0; D = 0; I = 1; J = 0;
@@ -65,25 +69,43 @@ app = uiFigure("Quadratic Surfaces: $A x^2 + B y^2 + C z^2 + D xy + I z + J = 0$
             % Signs of A, B, C relative to K determine surface type
             % Normalize: divide through by K so equation is A'x^2+B'y^2+C'w^2=1
             % If K=0 it's a cone — treat as degenerate
-            if abs(K) < 1e-10
-                % CONE: x^2/a^2 + y^2/b^2 = w^2/c^2
+            scaleK = max([abs(I^2/(4*C)), abs(J), eps]);
+            if abs(K) <= coneTol*scaleK
+                % CONE: s1 |A| x^2 + s2 |B| y^2 + s3 |C| w^2 = 0. It is a real cone only
+                % when exactly one sign differs from the other two (that
+                % coefficient is the axis of the cone); otherwise it is just the
+                % apex (all signs equal) or a degenerate pair of planes/line.
+                cf  = [A B C];
+                sg  = sign(cf) .* (abs(cf) > 1e-10*max(abs(cf)));
+                odd = find(sg == -sum(sg) & sg ~= 0 & abs(sum(sg)) == 1, 1);
+                if isempty(odd) || any(sg == 0)
+                    if all(sg == sg(1)) && sg(1) ~= 0
+                        title_val = '. Type: Point (apex only)';
+                    else
+                        title_val = '. Type: Degenerate (planes or line)';
+                    end
+                    X = NaN(2); Y = X; Z = X;
+                    return
+                end
                 title_val = '. Type: Cone';
-                % Parametrize as rays from apex: r in [0, rmax], v in [-pi, pi]
-                % x = a*r*cos(v),  y = b*r*sin(v),  w = +/-c*r  (two sheets)
-                % with semi-axes a = 1/sqrt|A|, b = 1/sqrt|B|, c = 1/sqrt|C|
-                % (the coefficients themselves are not the semi-axes)
+                % Rays from the apex: r in [0, rmax], v in [-pi, pi]. The two
+                % "even" axes carry r cos(v), r sin(v) and the odd axis +/- r,
+                % each divided by sqrt|coefficient|.
                 rmax = max(abs([xrange, yrange]));
                 [r, v] = meshgrid(linspace(0, rmax, N), linspace(-pi, pi, N));
-                Xp =  r .* cos(v) / sqrt(abs(A) + 1e-12);
-                Yp =  r .* sin(v) / sqrt(abs(B) + 1e-12);
-                Zp  =  r / sqrt(abs(C));
+                others = setdiff(1:3, odd);
+                P = cell(1, 3);
+                P{others(1)} = r .* cos(v) / sqrt(abs(cf(others(1))));
+                P{others(2)} = r .* sin(v) / sqrt(abs(cf(others(2))));
+                P{odd}       = r / sqrt(abs(cf(odd)));
+                Xp = P{1};  Yp = P{2};  Zp = P{3};
                 % Back to (x,y) from the principal axes
                 Xr = Vq(1,1)*Xp + Vq(1,2)*Yp;
                 Yp = Vq(2,1)*Xp + Vq(2,2)*Yp;  Xp = Xr;
                 % Stack +sheet and -sheet with NaN separator
                 X = [Xp;         NaN(1,N); Xp        ];
                 Y = [Yp;         NaN(1,N); Yp        ];
-                Z  = [Zp;          NaN(1,N); -Zp        ] + z_shift;
+                Z = [Zp;         NaN(1,N); -Zp       ] + z_shift;
                 return
             end
 
@@ -94,6 +116,8 @@ app = uiFigure("Quadratic Surfaces: $A x^2 + B y^2 + C z^2 + D xy + I z + J = 0$
             a = 1/sqrt(abs(Ap) + 1e-12);
             b = 1/sqrt(abs(Bp) + 1e-12);
             c = 1/sqrt(abs(Cp) + 1e-12);
+            % Hyperboloid parameter range: grows until the widest axis reaches the box
+            uMax = asinh(max(abs([xrange, yrange])) / max([a b c]));
 
             nPos = (sA>0) + (sB>0) + (sC>0);
             nNeg = (sA<0) + (sB<0) + (sC<0);
@@ -123,21 +147,21 @@ app = uiFigure("Quadratic Surfaces: $A x^2 + B y^2 + C z^2 + D xy + I z + J = 0$
                     title_val = '. Type: Hyperboloid 1 sheet';
                     if sC < 0
                         % Standard: cosh on xy, sinh on w
-                        [u, v] = meshgrid(linspace(-2, 2, N), ...
+                        [u, v] = meshgrid(linspace(-uMax, uMax, N), ...
                             linspace(-pi, pi, N));
                         Xp = a * cosh(u) .* cos(v);
                         Yp = b * cosh(u) .* sin(v);
                         Zp  = c * sinh(u);
                     elseif sA < 0
                         % Odd axis is x: -x^2/a^2 + y^2/b^2 + w^2/c^2 = 1
-                        [u, v] = meshgrid(linspace(-2, 2, N), ...
+                        [u, v] = meshgrid(linspace(-uMax, uMax, N), ...
                             linspace(-pi, pi, N));
                         Yp = b * cosh(u) .* cos(v);
                         Zp  = c * cosh(u) .* sin(v);
                         Xp = a * sinh(u);
                     else
                         % Odd axis is y: x^2/a^2 - y^2/b^2 + w^2/c^2 = 1
-                        [u, v] = meshgrid(linspace(-2, 2, N), ...
+                        [u, v] = meshgrid(linspace(-uMax, uMax, N), ...
                             linspace(-pi, pi, N));
                         Xp = a * cosh(u) .* cos(v);
                         Zp  = c * cosh(u) .* sin(v);
@@ -148,7 +172,7 @@ app = uiFigure("Quadratic Surfaces: $A x^2 + B y^2 + C z^2 + D xy + I z + J = 0$
                     title_val = '. Type: Hyperboloid 2 sheets';
                     if sC > 0
                         % w^2/c^2 - x^2/a^2 - y^2/b^2 = 1 => two w-sheets
-                        [u, v] = meshgrid(linspace(-2, 2, N), ...
+                        [u, v] = meshgrid(linspace(-uMax, uMax, N), ...
                             linspace(-pi, pi, N));
                         Xp = a * sinh(u) .* cos(v);
                         Yp = b * sinh(u) .* sin(v);
@@ -159,7 +183,7 @@ app = uiFigure("Quadratic Surfaces: $A x^2 + B y^2 + C z^2 + D xy + I z + J = 0$
                         Zp  = [Zp;           NaN(1,N); -Zp           ];
                     elseif sA > 0
                         % x^2/a^2 - y^2/b^2 - w^2/c^2 = 1 => two x-sheets
-                        [u, v] = meshgrid(linspace(-2, 2, N), ...
+                        [u, v] = meshgrid(linspace(-uMax, uMax, N), ...
                             linspace(-pi, pi, N));
                         Yp = b * sinh(u) .* cos(v);
                         Zp  = c * sinh(u) .* sin(v);
@@ -169,7 +193,7 @@ app = uiFigure("Quadratic Surfaces: $A x^2 + B y^2 + C z^2 + D xy + I z + J = 0$
                         Zp  = [Zp;           NaN(1,N); Zp           ];
                     else
                         % y^2/b^2 - x^2/a^2 - w^2/c^2 = 1 => two y-sheets
-                        [u, v] = meshgrid(linspace(-2, 2, N), ...
+                        [u, v] = meshgrid(linspace(-uMax, uMax, N), ...
                             linspace(-pi, pi, N));
                         Xp = a * sinh(u) .* cos(v);
                         Zp  = c * sinh(u) .* sin(v);
@@ -241,63 +265,33 @@ view(app.ax,30,50)
 Pretty_Color_Centered(app.ax,Z,'colorbar','off');
 xlim(app.ax,xrange)
 ylim(app.ax,yrange)
-% zlim(app.ax,zrange)
+zlim(app.ax,zrange)
 
 %% Build UI
 NumControls = 7;
 sliderA = app.addControl('slider', '$A = $', 1, NumControls, @update,...
-    'Default',A,'Min',SliderMin,'Max',SliderMax);
+    'Default',A,'Min',SliderMin,'Max',SliderMax,'Step',coefStep);
 sliderB = app.addControl('slider', '$B = $', 2, NumControls, @update,...
-    'Default',B,'Min',SliderMin,'Max',SliderMax);
-
-% C cycles 0 -> 1 -> -1
-buttonC = app.addControl('button', '$C = 0$', 3, NumControls, @update_C, ...
-    'Default',0);
-buttonC.UserData.Value = 0;   
-    function update_C(~,~)
-        if buttonC.UserData.Value == 0
-            buttonC.UserData.Value = 1;
-            buttonC.String = "$C = 1$";
-        elseif buttonC.UserData.Value == 1
-            buttonC.UserData.Value = -1;
-            buttonC.String = "$C = -1$";
-        else
-            buttonC.UserData.Value = 0;
-            buttonC.String = "$C = 0$";
-        end
-        update();
-    end
-
+    'Default',B,'Min',SliderMin,'Max',SliderMax,'Step',coefStep);
+sliderC = app.addControl('slider', '$C = $', 3, NumControls, @update,...
+    'Default',C,'Min',SliderMin,'Max',SliderMax,'Step',coefStep);
 sliderD = app.addControl('slider', '$D = $', 4, NumControls, @update,...
-    'Default',D,'Min',SliderMin,'Max',SliderMax);
-
-% I flips between 1 and -1
-buttonI = app.addControl('button', '$I = 1$', 5, NumControls, @update_I, ...
-    'Default',1);
-buttonI.UserData.Value = 1;
-    function update_I(~,~)
-        if buttonI.Value
-            buttonI.UserData.Value = -1;
-            buttonI.String = "$I =-1$";
-        else
-            buttonI.UserData.Value = 1;
-            buttonI.String = "$I = 1$";
-        end
-        update();
-    end
-
+    'Default',D,'Min',SliderMin,'Max',SliderMax,'Step',coefStep);
+sliderI = app.addControl('slider', '$I = $', 5, NumControls, @update,...
+    'Default',I,'Min',SliderMin,'Max',SliderMax,'Step',coefStep);
 sliderJ = app.addControl('slider', '$J = $', 6, NumControls, @update,...
-    'Default',J,'Min',zrange(1)/2,'Max',zrange(2)/2);
+    'Default',J,'Min',zrange(1)/2,'Max',zrange(2)/2,'Step',coefStep);
 
-% A cone needs J = I^2/(4C) exactly, which the J slider practically never
-% hits: this preset sets x^2 + y^2 - z^2 + z - 1/4 = 0, i.e. x^2 + y^2 = (z - 1/2)^2
+% A cone needs J = I^2/(4C) exactly. The sliders step by 0.25 so it can be
+% reached by hand, and this preset sets x^2 + y^2 - z^2 + z - 1/4 = 0,
+% i.e. x^2 + y^2 = (z - 1/2)^2
 app.addControl('button', 'Cone preset', 7, NumControls, @presetCone);
     function presetCone(~,~)
         app.UpdateUISlider(sliderA, 1);
         app.UpdateUISlider(sliderB, 1);
+        app.UpdateUISlider(sliderC, -1);
         app.UpdateUISlider(sliderD, 0);
-        buttonC.UserData.Value = -1;  buttonC.String = "$C = -1$";
-        buttonI.Value = 0;  buttonI.UserData.Value = 1;  buttonI.String = "$I = 1$";
+        app.UpdateUISlider(sliderI, 1);
         app.UpdateUISlider(sliderJ, 1^2/(4*(-1)));
         update();
     end
@@ -306,13 +300,13 @@ update();
 
 %% Main Draw update function.
     function update(~,~)
-        coefficients = [sliderA.Value, sliderB.Value, buttonC.UserData.Value,...
-            sliderD.Value, buttonI.UserData.Value, sliderJ.Value];
+        coefficients = [sliderA.Value, sliderB.Value, sliderC.Value,...
+            sliderD.Value, sliderI.Value, sliderJ.Value];
         [X, Y, Z, title_val] = quadric_surface_generator(coefficients,xrange, yrange, Resolution);
         set(Surface, 'XData',X, 'YData',Y, 'ZData',Z)
         title(app.ax,[app.fig.Name title_val])
 
-        if min(Z(:)) ~= max(Z(:))
+        if min(Z(:)) < max(Z(:))   % skips constant or all-NaN data
             Pretty_Color_Centered(app.ax,Z,'colorbar','off');
         end
     end
