@@ -22,20 +22,20 @@ close all
 % Adjust these to modify selected math objects below.
 mMax = 30;
 ex(1) = struct('name', 'Ex 3', 'f', @(x,y) (x.^2 - y.^2) ./ (x.^2 + y.^2), ...
-    'tex', '\frac{x^2-y^2}{x^2+y^2}', 'mMax', mMax, 'parabola', false, ...
-    'zeroTol', 0);
+    'tex', '\frac{x^2-y^2}{x^2+y^2}', 'parabola', false);
 ex(2) = struct('name', 'Ex 4', 'f', @(x,y) (x.*y) ./ (x.^2 + y.^2), ...
-    'tex', '\frac{xy}{x^2+y^2}', 'mMax', mMax, 'parabola', false, ...
-    'zeroTol', 0);
+    'tex', '\frac{xy}{x^2+y^2}', 'parabola', false);
 ex(3) = struct('name', 'Ex 5', 'f', @(x,y) (x.^2 .* y) ./ (x.^4 + y.^2), ...
-    'tex', '\frac{x^2y}{x^4+y^2}', 'mMax', mMax, 'parabola', true, ...
-    'zeroTol', 1e-3);
+    'tex', '\frac{x^2y}{x^4+y^2}', 'parabola', true);
 xmin = -1; xmax = 1;
 ymin = -1; ymax = 1;
+nGrid     = 200;    % surface resolution
 m0        = 0;      % starting slope for every example
 mInf      = 10^10;  % slope used for m -> +/- infinity at the slider ends
+zeroTol   = 1e-3;   % limits smaller than this are shown as 0
 pathColor = 'g';    % colour of the path toward (0,0)
 zLiftFrac = 0.01;   % path drawn this fraction of the surface height above it
+view3D    = [-37.5, 30];  % [azimuth elevation] of the 3D view (top view is [0 90])
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -43,15 +43,14 @@ run('setup.m')
 
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure('Path-Dependent Limits at $(0,0)$', 1);
-xlim(app.ax, [xmin xmax])
-ylim(app.ax, [ymin ymax])
 
 %% State
 k = 1;          % current example
 zLift = 0;      % set from the surface's height range
+lastKey = "";   % example/path/end state the title was last built for
 
 %% Make the initial plots
-[xg, yg] = meshgrid(linspace(xmin, xmax, 500));
+[xg, yg] = meshgrid(linspace(xmin, xmax, nGrid));
 zg = ex(k).f(xg, yg);
 hSurf = surf(app.ax, xg, yg, zg);
 shading(app.ax, 'flat')
@@ -67,10 +66,13 @@ xlim(app.ax, [xmin xmax])
 ylim(app.ax, [ymin ymax])
 
 %% Build UI
-NumControls = 3;
+NumControls = 4;
 
+% The max end of the slider is m -> +infinity (value mInf); the min end
+% (m -> -infinity) is handled in updatePlot, as the slider has one limit end.
 mSlider = app.addControl('slider', '$m = $', 1, NumControls, @updatePlot, ...
-    'Default', m0, 'Min', -ex(k).mMax, 'Max', ex(k).mMax, 'colOrRow', 'row');
+    'Default', m0, 'Min', -mMax, 'Max', mMax, 'colOrRow', 'row', ...
+    'LimitLabel', '$m \to \infty$', 'LimitAt', "max", 'LimitValue', mInf);
 
 btnEx = app.addControl('button', ['Example: ' ex(k).name], 2, NumControls, ...
     @nextExample, 'colOrRow', 'row');
@@ -79,12 +81,24 @@ btnPath = app.addControl('button', '', 3, NumControls, @(~,~) updatePlot(), ...
     'colOrRow', 'row', 'Toggle', ["Path: $y = mx$", "Path: $y = mx^2$"], ...
     'ColorChange', true, 'Visible', 'off');
 
+% Opens in 3D, so the button first goes to the top view
+btnView = app.addControl('button', '', 4, NumControls, @toggleView, ...
+    'colOrRow', 'row', 'Toggle', ["Top View", "3D View"]);
+
 % Room for the title's fraction
 app.ax.Position(4) = app.ax.Position(4) - 0.05;
 
 updatePlot();
 
 %% Functions for UI elements
+    function toggleView(~, ~)
+        if logical(btnView.Value)
+            Animate_View(app.ax, 0, 90)
+        else
+            Animate_View(app.ax, view3D(1), view3D(2))
+        end
+    end
+
     function nextExample(~, ~)
         k = mod(k, numel(ex)) + 1;
         btnEx.String = ['Example: ' ex(k).name];
@@ -98,7 +112,7 @@ updatePlot();
         btnPath.Value   = false;
         btnPath.Visible = onoff(ex(k).parabola);
 
-        app.UpdateUISlider(mSlider, m0, 'Min', -ex(k).mMax, 'Max', ex(k).mMax);
+        app.UpdateUISlider(mSlider, m0);
         updatePlot();
     end
 
@@ -107,47 +121,43 @@ updatePlot();
         E = ex(k);
         isParabola = E.parabola && btnPath.Value;
 
-        % The two slider ends stand for m -> +/- infinity
-        tol = 1e-6 * (mSlider.Max - mSlider.Min);
-        atEnd = 0;
-        if mSlider.Value >= mSlider.Max - tol
-            atEnd = 1;
-        elseif mSlider.Value <= mSlider.Min + tol
-            atEnd = -1;
-        end
-        if atEnd ~= 0
-            m = atEnd * mInf;
-        else
-            m = mSlider.Value;
-        end
+        % Max end: m -> +infinity (slider limit). Min end: m -> -infinity.
+        atMax = app.isAtLimit(mSlider);
+        atMin = mSlider.Value <= mSlider.Min + 1e-9*(mSlider.Max - mSlider.Min);
+        m = app.getValue(mSlider);
+        if atMin, m = -mInf; end
 
         if isParabola
             tt = t * min(1, 1/sqrt(abs(m)));
-            xp = tt;
             yp = m * tt.^2;
         else
             tt = t * min(1, 1/abs(m));
-            xp = tt;
             yp = m * tt;
         end
+        xp = tt;
         zp = E.f(xp, yp);
         % Drawn slightly above the surface so steep paths do not dip into it
         set(hPath, 'XData', xp, 'YData', yp, 'ZData', zp + zLift);
 
-        if isParabola
+        % At either end the path (and so the title) no longer changes
+        key = sprintf('%d%d%d%d', k, isParabola, atMax, atMin);
+        if (atMax || atMin) && key == lastKey
+            return
+        end
+        lastKey = key;
+
+        if atMax
+            pathStr = '$x = 0$ $(m \to \infty)$';
+        elseif atMin
+            mSlider.UserData.label.String = '$m \to -\infty$';
+            pathStr = '$x = 0$ $(m \to -\infty)$';
+        elseif isParabola
             pathStr = sprintf('$y = %.2f x^2$', m);
         else
             pathStr = sprintf('$y = %.2f x$', m);
         end
-        if atEnd == 1
-            mSlider.UserData.label.String = '$m \to \infty$';
-            pathStr = '$x = 0$ $(m \to \infty)$';
-        elseif atEnd == -1
-            mSlider.UserData.label.String = '$m \to -\infty$';
-            pathStr = '$x = 0$ $(m \to -\infty)$';
-        end
 
-        lv = Limit_Along_Path(zp, tt, 'ZeroTol', E.zeroTol);
+        lv = Limit_Along_Path(zp, tt, 'ZeroTol', zeroTol);
         title(app.ax, sprintf('%s: $f(x,y) = %s$, limit along %s: $%.4f$', ...
             E.name, E.tex, pathStr, lv))
     end
