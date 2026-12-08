@@ -33,8 +33,8 @@ close all
 xlims = [-2 2];
 ylims = [-2 2];
 gSurf = @(x,y) x.^2 - y.^2;
-NxF   = @(x,y) -2*x;
-NyF   = @(x,y)  2*y;
+NxF   = @(x,y) -Diffx_f(gSurf, x, y);    % -g_u
+NyF   = @(x,y) -Diffy_f(gSurf, x, y);    % -g_v
 
 % Vector field F and the two choices of weight f: field k is f_k F
 Fx   = @(x,y) -2*y;
@@ -113,7 +113,6 @@ sideT = linspace(-h, h, 15);
 px = x0 + [sideT,  h*ones(1,15), fliplr(sideT), -h*ones(1,15)];
 py = y0 + [-h*ones(1,15), sideT,  h*ones(1,15), fliplr(sideT)];
 pz = gSurf(px, py);
-NlenP = sqrt(NxF(x0,y0)^2 + NyF(x0,y0)^2 + 1);   % stretch factor at the patch
 lift  = 0.03;   % outline raised slightly above the surface
 
 % Animation state: lam = 0 is the surface S, lam = 1 the flat region D
@@ -144,16 +143,12 @@ tdS = text(ax, x0, y0, gSurf(x0,y0) + 0.5, '$dS$', 'Color', patchColor, ...
 tdA = text(ax, x0 + h, y0 - h, 0, ' $dA$', 'FontSize', ax.FontSize, ...
     'HorizontalAlignment', 'left', 'VerticalAlignment', 'top');
 
-leg = legend(ax, [hField, hdS, hdA], ...
-    {'$f\vec{F}$, $\vec{F} = \langle -2y,\, 2x,\, 1 \rangle$', 'patch $dS$ on $S$', ...
-     sprintf('shadow $dA$: $dS \\approx |\\vec{r}_u\\times\\vec{r}_v|\\,dA = %.2f\\,dA$', NlenP)}, ...
-    'AutoUpdate', 'off');
-
 %% Plot elements are done - Make pretty
 Pretty_Plot(ax);
 grid(ax, 'on')
 view(ax, 3)
-axis(ax, [xlims ylims -4 4])
+zPad = 0.15*(max(z(:)) - min(z(:)));     % z range from the surface
+axis(ax, [xlims ylims min(z(:)) - zPad, max(z(:)) + zPad])
 axis(ax, 'vis3d')
 hTitle = title(ax, '');
 
@@ -172,12 +167,9 @@ btnNormals = app.addControl('button', '', 3, NumControls, @toggleNormals, ...
     'colOrRow', 'row', ...
     'Toggle', ["Show normals $\vec{n}$", "Hide normals $\vec{n}$"]);
 
-% Layout: plot, colorbar beside it, legend in one row below the plot
+% Layout: plot with colorbar beside it
 ax.Position = [0.08, 0.18, 0.72, 0.66];
 cb.Position = [0.82, 0.24, 0.015, 0.54];
-leg.Orientation = 'horizontal';
-drawnow limitrate
-leg.Position(1:2) = [0.45 - leg.Position(3)/2, 0.085];
 
 updatePlot();
 
@@ -193,7 +185,8 @@ updatePlot();
         isAnimating = true;
         tFrame = tic;
         while isvalid(app.fig)
-            target = double(btnFlat.Value);
+            target = double(btnFlat.Value);   % re-read, so a late click is not lost
+            if lam == target, break, end
             step   = toc(tFrame)/flattenTime;
             tFrame = tic;
             if lam < target
@@ -203,9 +196,6 @@ updatePlot();
             end
             updatePlot();
             drawnow
-            if lam == target && double(btnFlat.Value) == target
-                break
-            end
         end
         isAnimating = false;
     end
