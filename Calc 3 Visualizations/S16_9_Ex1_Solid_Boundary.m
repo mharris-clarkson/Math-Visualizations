@@ -4,7 +4,7 @@ function S16_9_Ex1_Solid_Boundary()
 %  Its boundary S is made of four faces. For
 %      F = <xy, y^2 + e^(x z^2), sin(xy)>
 %  the flux through each face (outward) is listed in the legend, and the
-%  title compares their sum with iiint_E div F dV = iiint_E 3y dV = 184/35.
+%  title compares their sum with iiint_E div F dV.
 %  The flux through each face is awkward (two of them involve e^(x z^2)),
 %  but the volume integral is easy, which is the point of the example.
 %    Explode button - pull the faces apart to see the four pieces of S
@@ -38,50 +38,61 @@ app = uiFigure('Divergence theorem example: boundary of a solid', 1);
 ax  = app.ax(1);
 
 %% Optional math functions for plot computations
-divF = @(x,y,z) Diffx_f(F1,x,y,z) + Diffy_f(F2,x,y,z) + Diffz_f(F3,x,y,z);
+divF = @(x,y,z) div_f(F1, F2, F3, x, y, z);
 
 % Volume integral over E: -1 <= x <= 1, 0 <= z <= 1 - x^2, 0 <= y <= 2 - z
 % (integral3 order x, z, y, so the handle takes (x, z, y))
 volInt = integral3(@(x,z,y) divF(x,y,z), -1, 1, 0, @(x) 1 - x.^2, 0, @(x,z) 2 - z, ...
     'AbsTol', 1e-10);
 
-% Outward flux through each face, F . (r_u x r_v) over its parameter domain
-Fdot = @(x,y,z,n1,n2,n3) F1(x,y,z).*n1 + F2(x,y,z).*n2 + F3(x,y,z).*n3;
+% The four faces of S: r(u,s) = [x y z] (one row per point), (u,s) in [-1,1] x [0,1]
+rFace = {@(u,s) [u, s.*(1 + u.^2), 1 - u.^2], ...        % 1. top z = 1 - x^2, 0 <= y <= 1 + x^2
+         @(u,s) [u, 2*s, 0*u], ...                        % 2. bottom z = 0, 0 <= y <= 2
+         @(u,s) [u, 0*u, s.*(1 - u.^2)], ...              % 3. side y = 0, 0 <= z <= 1 - x^2
+         @(u,s) [u, 2 - s.*(1 - u.^2), s.*(1 - u.^2)]};   % 4. slant y + z = 2
+[Xg, Sg] = meshgrid(linspace(-1, 1, nGrid), linspace(0, 1, nGrid));   % s scales the second variable
+
+% Normal r_u x r_s from numerical partial derivatives, flipped where needed to point
+% out of E (away from the middle of the four faces)
+rawN  = @(i,u,s) cross(Diffx_f(rFace{i}, u, s), Diffy_f(rFace{i}, u, s), 2);
+Pface = cell(1, 4);
+for i = 1:4
+    Pface{i} = rFace{i}(Xg(:), Sg(:));
+end
+Ecent  = mean(vertcat(Pface{:}), 1);
+orient = zeros(1, 4);
+for i = 1:4
+    orient(i) = sign(mean(sum(rawN(i, Xg(:), Sg(:)) .* (Pface{i} - Ecent), 2)));
+end
+faceN = @(i,u,s) orient(i) * rawN(i, u, s);               % outward, not unit
+
+% Outward flux through each face: iint F . (r_u x r_s) du ds
 flux = zeros(1, 4);
-% 1. Top z = 1 - x^2, params (x, y), 0 <= y <= 1 + x^2, N = <2x, 0, 1>
-flux(1) = integral2(@(x,y) Fdot(x, y, 1 - x.^2, 2*x, 0, 1), -1, 1, 0, @(x) 1 + x.^2);
-% 2. Bottom z = 0, params (x, y), 0 <= y <= 2, N = <0, 0, -1>
-flux(2) = integral2(@(x,y) Fdot(x, y, 0*x, 0, 0, -1), -1, 1, 0, 2);
-% 3. Side y = 0, params (x, z), 0 <= z <= 1 - x^2, N = <0, -1, 0>
-flux(3) = integral2(@(x,z) Fdot(x, 0*x, z, 0, -1, 0), -1, 1, 0, @(x) 1 - x.^2);
-% 4. Slant y + z = 2, params (x, z), 0 <= z <= 1 - x^2, N = <0, 1, 1>
-flux(4) = integral2(@(x,z) Fdot(x, 2 - z, z, 0, 1, 1), -1, 1, 0, @(x) 1 - x.^2);
+for i = 1:4
+    flux(i) = integral2(@(u,s) fluxDensity(i, u, s), -1, 1, 0, 1);
+end
 flux(abs(flux) < 1e-9) = 0;       % bottom face is exactly 0 (odd in x)
 
 %% Make the initial plots
-[Xg, Sg] = meshgrid(linspace(-1, 1, nGrid), linspace(0, 1, nGrid));   % s scales the second variable
-
 face = struct('X', {}, 'Y', {}, 'Z', {}, 'shift', {}, 'name', {});
-% 1. Top: z = 1 - x^2, y from 0 to 1 + x^2
-face(1).X = Xg;  face(1).Y = Sg.*(1 + Xg.^2);  face(1).Z = 1 - Xg.^2;
+for i = 1:4
+    Pf = Pface{i};
+    face(i).X = reshape(Pf(:,1), size(Xg));
+    face(i).Y = reshape(Pf(:,2), size(Xg));
+    face(i).Z = reshape(Pf(:,3), size(Xg));
+end
 face(1).shift = [0 0 1];          face(1).name = 'Top $z = 1 - x^2$';
-% 2. Bottom: z = 0, y from 0 to 2
-face(2).X = Xg;  face(2).Y = 2*Sg;  face(2).Z = 0*Xg;
 face(2).shift = [0 0 -1];         face(2).name = 'Bottom $z = 0$';
-% 3. Side: y = 0, z from 0 to 1 - x^2
-face(3).X = Xg;  face(3).Y = 0*Xg;  face(3).Z = Sg.*(1 - Xg.^2);
 face(3).shift = [0 -1 0];         face(3).name = 'Side $y = 0$';
-% 4. Slant: y + z = 2, z from 0 to 1 - x^2
-face(4).X = Xg;  face(4).Z = Sg.*(1 - Xg.^2);  face(4).Y = 2 - face(4).Z;
 face(4).shift = [0 1 1]/sqrt(2);  face(4).name = 'Slant $y + z = 2$';
 
 % Normal arrows: a few points per face, outward unit normals
 [xa, sa] = meshgrid(linspace(-0.7, 0.7, 4), [0.3 0.7]);
-xa = xa(:);  sa = sa(:);  one = ones(size(xa));  zer = zeros(size(xa));
-face(1).P = [xa, sa.*(1 + xa.^2), 1 - xa.^2];        face(1).N = [2*xa, zer, one];
-face(2).P = [xa, 2*sa, zer];                          face(2).N = [zer, zer, -one];
-face(3).P = [xa, zer, sa.*(1 - xa.^2)];               face(3).N = [zer, -one, zer];
-face(4).P = [xa, 2 - sa.*(1 - xa.^2), sa.*(1 - xa.^2)]; face(4).N = [zer, one, one];
+xa = xa(:);  sa = sa(:);
+for i = 1:4
+    face(i).P = rFace{i}(xa, sa);
+    face(i).N = faceN(i, xa, sa);
+end
 
 hFace = gobjects(1, 4);  hNorm = gobjects(1, 4);  legStr = cell(1, 4);
 for i = 1:4
@@ -107,9 +118,9 @@ legend(ax, hFace, legStr, 'Location', 'northeast')
 axis(ax, 'equal')
 view(ax, 3)
 camlight(ax); lighting(ax, 'gouraud')
-title(ax, {'$E$: $z = 1 - x^2$, $z = 0$, $y = 0$, $y + z = 2$, \quad $\mathbf{F} = \langle xy,\ y^2 + e^{xz^2},\ \sin(xy) \rangle$', ...
-    sprintf('$\\int\\!\\!\\int_S \\mathbf{F}\\cdot d\\mathbf{S} = %.4f$, \\quad $\\int\\!\\!\\int\\!\\!\\int_E \\nabla\\cdot\\mathbf{F}\\,dV = %.4f$ \\quad $(184/35 = %.4f)$', ...
-        sum(flux), volInt, 184/35)})
+title(ax, {'$E$: $z = 1 - x^2$, $z = 0$, $y = 0$, $y + z = 2$, $\quad$ $\mathbf{F} = \langle xy,\ y^2 + e^{xz^2},\ \sin(xy) \rangle$', ...
+    sprintf('$\\int\\!\\!\\int_S \\mathbf{F}\\cdot d\\mathbf{S} = %.4f$, $\\quad$ $\\int\\!\\!\\int\\!\\!\\int_E \\nabla\\cdot\\mathbf{F}\\,dV = %.4f$', ...
+        sum(flux), volInt)})
 
 
 %% Build UI
@@ -120,6 +131,14 @@ btnNormals = app.addControl('button', '', 2, NumControls, @updatePlot, ...
     'Toggle', ["Show normals", "Hide normals"], 'ColorChange', true);
 
 %% Main Draw update function.
+% F . (r_u x r_s) on face i at the points (u, s) (arrays of any shape)
+    function v = fluxDensity(i, u, s)
+        P = rFace{i}(u(:), s(:));
+        N = faceN(i, u(:), s(:));
+        v = reshape(F1(P(:,1),P(:,2),P(:,3)).*N(:,1) + F2(P(:,1),P(:,2),P(:,3)).*N(:,2) ...
+                  + F3(P(:,1),P(:,2),P(:,3)).*N(:,3), size(u));
+    end
+
     function updatePlot(~, ~)
         d = explodeD * btnExplode.Value;      % 0 when joined
         for j = 1:4
