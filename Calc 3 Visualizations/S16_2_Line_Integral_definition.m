@@ -76,13 +76,14 @@ ax2.OuterPosition = posSplit2;
 [xg, yg] = meshgrid(linspace(-bound, bound, nGrid));
 surf(ax3, xg, yg, f(xg,yg), 'EdgeColor', 'none', 'FaceAlpha', 0.8, 'FaceColor', 'interp');
 colormap(ax3,Pretty_Colormap('amp'));
-clim(ax3,max(max(f(xg,yg)))*[0,1])
+zSurf = f(xg,yg);
+clim(ax3,[min(zSurf(:)) max(zSurf(:))])
 surf(ax3, xg, yg, zeros(size(xg)), 'FaceColor', [0.88 0.88 0.88], 'EdgeColor', 'none', 'FaceAlpha', 0.3);
-xlabel(ax3, 'x'); ylabel(ax3, 'y'); zlabel(ax3, 'z = f(x,y)')
+xlabel(ax3, '$x$'); ylabel(ax3, '$y$'); zlabel(ax3, '$z = f(x,y)$')
 view(ax3, 2)
 xlim(ax3, bound*1.07*[-1 1]); ylim(ax3, bound*1.07*[-1 1])
 
-xlabel(ax2, 'Arc length  s'); ylabel(ax2, 'f(x(s), y(s))')
+xlabel(ax2, 'Arc length $s$'); ylabel(ax2, '$f(x(s), y(s))$')
 
 %% Dynamic graphics
 box3 = [1 2 3 4];  boxV = zeros(4,3);
@@ -114,10 +115,8 @@ hStart3 = plot3(ax3, NaN, NaN, NaN, 'o', 'MarkerFaceColor', [0.1 0.7 0.2], ...
 hEnd3   = plot3(ax3, NaN, NaN, NaN, 's', 'MarkerFaceColor', 'k', ...
     'MarkerEdgeColor', 'k', 'MarkerSize', 8);                     % end
 
-%% Dragging: clicks in the 3D axes grab the nearest control point
-set(ax3.Children, 'HitTest', 'off', 'PickableParts', 'none')
-ax3.ButtonDownFcn = @startDrag;
-dragIdx = [];
+%% Cached curve data (rebuilt by rebuildCurve only when a control point moves)
+xFine = [];  yFine = [];  zFine = [];  sFine = [];  S_total = 0;  I_exact = 0;
 
 %% Build UI
 NumControls = 3;
@@ -131,8 +130,13 @@ btnView = app.addControl('button', '', 3, NumControls, @toggleView, ...
     'Toggle', ["Rotate to 3D view", "Rotate to top view"]);
 btn1D.Value   = Show1D;
 
+rebuildCurve()
 redraw(n0)
 applyLayout()
+
+%% Dragging: clicks in the 3D axes grab the nearest control point (on the floor z = 0)
+Drag_Control_Points(ax3, hCP3, @movePoint, 'GrabRadius', 0.08, ...
+    'XLims', [-bound bound], 'YLims', [-bound bound], 'PlaneZ', 0)
 
 %% Callbacks
 function updatePlot(~, ~)
@@ -154,29 +158,11 @@ function toggle1D(~, ~)
     applyLayout()
 end
 
-function startDrag(~, ~)
-    P = clickOnGround(ax3);
-    if isempty(P), return, end
-    [d, idx] = min(hypot(px - P(1), py - P(2)));
-    if d < 0.08*diff(xlim(ax3))
-        dragIdx = idx;
-        app.fig.WindowButtonMotionFcn = @doDrag;
-        app.fig.WindowButtonUpFcn     = @stopDrag;
-    end
-end
-
-function doDrag(~, ~)
-    P = clickOnGround(ax3);
-    if isempty(P) || isempty(dragIdx), return, end
-    px(dragIdx) = max(-bound, min(bound, P(1)));
-    py(dragIdx) = max(-bound, min(bound, P(2)));
+function movePoint(i, x, y)
+    px(i) = x;
+    py(i) = y;
+    rebuildCurve()
     redraw(round(sN.Value))
-end
-
-function stopDrag(~, ~)
-    dragIdx = [];
-    app.fig.WindowButtonMotionFcn = '';
-    app.fig.WindowButtonUpFcn     = '';
 end
 
 %% Layout: 3D axes fills the whole plot region when the 1D plot is hidden
@@ -211,8 +197,8 @@ function applyVisibility()
     set([ax2, ax2.Title, ax2.XLabel, ax2.YLabel], 'Visible', onoff(Show1D))
 end
 
-%% Main Draw update function.
-function redraw(n)
+%% Rebuild the spline and everything that only depends on the curve
+function rebuildCurve()
     % Spline through the control points, chord-length parameterization
     cum = [0, cumsum(hypot(diff(px), diff(py)))];
     tp  = cum/cum(end);
@@ -247,7 +233,10 @@ function redraw(n)
     set(hLine2, 'XData', [sFine fliplr(sFine)], 'YData', [zFine zeros(1,Nfine)])
     set(hCurve2, 'XData', sFine, 'YData', zFine)
     xlim(ax2, [0 S_total]); ylim(ax2, [0 max(1.25*max(zFine), 0.1)])
+end
 
+%% Main Draw update function (panels for n; uses the cached curve).
+function redraw(n)
     isLimit = app.isAtLimit(sN);
     if isLimit
         title(ax2, splitlines(sprintf('$n \\to \\infty$: area under $f$ along $C$\nLine integral $= %.5f$', I_exact)))
@@ -278,22 +267,10 @@ function redraw(n)
 
         title(ax2, splitlines(sprintf('Riemann Sum on Arc-Length Axis\nApprox = %.5f    Line integral = %.5f', approx, I_exact)))
     end
-    title(ax3, '$\int_C f(x,y)ds= \lim_{n\to\infty}\sum_{i=1}^n f(x_i^*,y_i^*)\Delta s_i$ $\\$ Drag the yellow diamonds to change $C$')
+    title(ax3, {'$\int_C f(x,y)ds= \lim_{n\to\infty}\sum_{i=1}^n f(x_i^*,y_i^*)\Delta s_i$', 'Drag the yellow diamonds to change $C$'})
 
     applyVisibility()
     drawnow limitrate
 end
 
-end
-
-%% Stateless helpers
-function P = clickOnGround(ax)
-% Where the mouse ray through the 3D axes hits the z = 0 plane ([] if parallel)
-cp = ax.CurrentPoint;
-dz = cp(2,3) - cp(1,3);
-if abs(dz) < 1e-10
-    P = [];
-else
-    P = cp(1,1:2) - cp(1,3)/dz*(cp(2,1:2) - cp(1,1:2));
-end
 end
