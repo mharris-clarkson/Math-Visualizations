@@ -110,6 +110,8 @@ view(app.ax, 100, 40)
         end
 
         Pretty_Plot(app.ax)
+        % cla removes the old light, so add one headlight per redraw
+        camlight(app.ax, 'headlight'); lighting(app.ax, 'gouraud')
         title(app.ax, exampleNames{idx})
         app.fig.Name = exampleNames{idx};
     end
