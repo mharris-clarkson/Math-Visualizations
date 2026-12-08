@@ -45,10 +45,13 @@ axLim2 = [-1 2];  Nvf2 = 40;  vfLim2 = [-2 2];  arrowFrac2 = 0.03;
 % 3D view: plot limits (= vector-field grid extent) and grid points (x, y, z)
 vfX = [-1 2]; vfY = [-1 2]; vfZ = [-0.5 0.5];  vfN3 = [20 20 10];  arrowFrac3 = 0.02;
 
-%% Each simulation is solved the first time its view is shown (see redraw)
+%% Solve both simulations up front (the slider is then instant)
 tUniform = tspan(1):timeStep:tspan(end);
-bx2 = []; by2 = []; bz2 = [];
-bx3 = []; by3 = []; bz3 = [];
+wb = waitbar(0, 'Solving the three-body problem...');
+[bx2, by2, bz2] = simulateBodies(pos2, vel2, masses, G, tspan, tUniform);
+waitbar(0.5, wb)
+[bx3, by3, bz3] = simulateBodies(pos3, vel3, masses, G, tspan, tUniform);
+close(wb)
 
 [xg2, yg2] = meshgrid(linspace(vfLim2(1), vfLim2(2), Nvf2));
 [xg3, yg3, zg3] = meshgrid(linspace(vfX(1), vfX(2), vfN3(1)), ...
@@ -78,7 +81,7 @@ quiver3D = quiver3(ax, xg3, yg3, zg3, zeros(size(xg3)), zeros(size(yg3)), zeros(
 NumControls = 3;
 sTime = app.addControl('slider', '$t = $', 1, NumControls, @updatePlot, ...
     'Default', tUniform(1), 'Min', tUniform(1), 'Max', tUniform(end), ...
-    'Number_format', '%.3f', 'colOrRow', 'row');
+    'Number_format', '%.1f', 'Step', 0.1, 'colOrRow', 'row');
 btnView = app.addControl('button', '', 2, NumControls, @switchView, ...
     'Toggle', ["View: 2D", "View: 3D"], 'colOrRow', 'row');
 btnVF = app.addControl('button', 'Vector Field', 3, NumControls, @updatePlot, ...
@@ -113,14 +116,8 @@ end
 function redraw(tval)
     is3D = logical(btnView.Value);
     if is3D
-        if isempty(bx3)
-            [bx3, by3, bz3] = simulateBodies(pos3, vel3, masses, G, tspan, tUniform);
-        end
         bx = bx3; by = by3; bz = bz3;
     else
-        if isempty(bx2)
-            [bx2, by2, bz2] = simulateBodies(pos2, vel2, masses, G, tspan, tUniform);
-        end
         bx = bx2; by = by2; bz = bz2;
     end
 
@@ -132,30 +129,15 @@ function redraw(tval)
 
     showVF = logical(btnVF.Value);
     if showVF && is3D
-        % Net force from all three bodies at every 3D grid point at once
-        Fx = zeros(size(xg3));  Fy = Fx;  Fz = Fx;
-        for j = 1:3
-            dx = bx(idx,j) - xg3;  dy = by(idx,j) - yg3;  dz = bz(idx,j) - zg3;
-            d3 = (sqrt(dx.^2 + dy.^2 + dz.^2) + 1e-5).^3;
-            Fx = Fx + G*masses(j)*dx./d3;
-            Fy = Fy + G*masses(j)*dy./d3;
-            Fz = Fz + G*masses(j)*dz./d3;
-        end
-        mag = sqrt(Fx.^2 + Fy.^2 + Fz.^2) + 1e-12;
+        bpos = [bx(idx,:); by(idx,:); bz(idx,:)];
+        [Fx, Fy, Fz] = netForceDirection({xg3, yg3, zg3}, bpos, masses, G);
         scale = arrowFrac3*diff(ax.XLim);
-        set(quiver3D, 'UData', scale*Fx./mag, 'VData', scale*Fy./mag, 'WData', scale*Fz./mag)
+        set(quiver3D, 'UData', scale*Fx, 'VData', scale*Fy, 'WData', scale*Fz)
     elseif showVF
-        % Net force from all three bodies at every 2D grid point at once
-        Fx = zeros(size(xg2));  Fy = Fx;
-        for j = 1:3
-            dx = bx(idx,j) - xg2;  dy = by(idx,j) - yg2;
-            d3 = (sqrt(dx.^2 + dy.^2) + 1e-5).^3;
-            Fx = Fx + G*masses(j)*dx./d3;
-            Fy = Fy + G*masses(j)*dy./d3;
-        end
-        mag = sqrt(Fx.^2 + Fy.^2) + 1e-12;
+        bpos = [bx(idx,:); by(idx,:)];
+        [Fx, Fy] = netForceDirection({xg2, yg2}, bpos, masses, G);
         scale = arrowFrac2*diff(ax.XLim);
-        set(quiver2D, 'UData', scale*Fx./mag, 'VData', scale*Fy./mag)
+        set(quiver2D, 'UData', scale*Fx, 'VData', scale*Fy)
     end
     quiver3D.Visible = onoff(showVF && is3D);
     quiver2D.Visible = onoff(showVF && ~is3D);
@@ -189,12 +171,29 @@ function dydt = threeBodyODE(y, G, m, d)
 S = reshape(y, 2*d, 3);       % one column per body: [position; velocity]
 r = S(1:d, :);
 v = S(d+1:end, :);
-a = zeros(d, 3);
-for i = 1:3
-    for j = [1:i-1, i+1:3]
-        dr = r(:,j) - r(:,i);
-        a(:,i) = a(:,i) + G*m(j)*dr/norm(dr)^3;
+dr = permute(r, [1 3 2]) - r;                 % d x 3 x 3, dr(:,i,j) = r_j - r_i
+d3 = sum(dr.^2, 1).^1.5;
+d3(reshape(logical(eye(3)), 1, 3, 3)) = Inf;                % no self force
+a  = sum(G*reshape(m, 1, 1, 3).*dr./d3, 3);   % d x 3 accelerations
+dydt = reshape([v; a], [], 1);
+end
+
+function varargout = netForceDirection(grid, bpos, m, G)
+% Unit direction of the net gravitational force of the three bodies (columns
+% of bpos, d x 3) on every point of grid (cell array of d coordinate arrays,
+% d = 2 or 3). Returns one array per dimension.
+d = numel(grid);
+F = repmat({0}, 1, d);
+for j = 1:3
+    dc = cell(1, d);
+    for c = 1:d
+        dc{c} = bpos(c,j) - grid{c};
+    end
+    d3 = (sqrt(sum(cat(d+1, dc{:}).^2, d+1)) + 1e-5).^3;
+    for c = 1:d
+        F{c} = F{c} + G*m(j)*dc{c}./d3;
     end
 end
-dydt = reshape([v; a], [], 1);
+mag = sqrt(sum(cat(d+1, F{:}).^2, d+1)) + 1e-12;
+varargout = cellfun(@(f) f./mag, F, 'UniformOutput', false);
 end
