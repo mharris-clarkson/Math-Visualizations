@@ -61,13 +61,6 @@ app = uiFigure('Stokes theorem', 3);
 axL = app.ax(1);  axM = app.ax(2);  axR = app.ax(3);
 
 %% Optional math functions for plot computations
-% curl F . N dA in polar coordinates, N = <-z_x, -z_y, 1> (upward)
-    function val = curlDotN(zf, r, th)
-        x = r.*cos(th);  y = r.*sin(th);  z = zf(x, y);
-        [k1, k2, k3] = curl_f(F1, F2, F3, x, y, z);
-        val = (-k1.*Diffx_f(zf,x,y) - k2.*Diffy_f(zf,x,y) + k3) .* r;
-    end
-
 % Surface grid, color (curl F . unit normal) and the arrows for surface j
     function out = surfaceData(j)
         zf = surfFuns{j};
@@ -111,22 +104,29 @@ sToT  = @(s) interp1(sGrid, tGrid, s);
 % Surface grid (polar) and the ring of arrow points
 [Rg, Tg] = meshgrid(linspace(0, 1, nR), linspace(0, 2*pi, nT));
 Xs = Rg.*cos(Tg);  Ys = Rg.*sin(Tg);
-xa = [];  ya = [];
-for ring = 1:numel(numPerRing)
-    rr = (ring - 1) / numel(numPerRing);         % first ring is the center
-    th = 2*pi*(1:numPerRing(ring)).' / numPerRing(ring);
-    xa = [xa; rr*cos(th)];  ya = [ya; rr*sin(th)]; %#ok<AGROW>
-end
+nRing  = numel(numPerRing);
+ringOf = repelem(1:nRing, numPerRing).';                 % ring of every arrow
+kInRing = (1:numel(ringOf)).' - repelem(cumsum([0 numPerRing(1:end-1)]), numPerRing).';
+rr = (ringOf - 1) / nRing;                               % first ring is the center
+th = 2*pi*kInRing ./ numPerRing(ringOf).';
+xa = rr.*cos(th);  ya = rr.*sin(th);
 
-% Surface integral for every surface (they should all agree)
+% Surface integral for every surface (they should all agree), by Stokes_Sides
 surfInt = zeros(1, numel(surfFuns));
 for j0 = 1:numel(surfFuns)
-    surfInt(j0) = integral2(@(r,th) curlDotN(surfFuns{j0}, r, th), 0, 1, 0, 2*pi, ...
-        'AbsTol', 1e-10);
+    [~, surfInt(j0)] = Stokes_Sides(F1, F2, F3, rC, surfFuns{j0}, 1, 'TRange', tRange);
 end
 
+% Surface data and one shared color range for all surfaces, computed once
+sdAll = cell(1, numel(surfFuns));
+for j0 = 1:numel(surfFuns)
+    sdAll{j0} = surfaceData(j0);
+end
+cLimL = max(cellfun(@(q) max(abs(q.C(:))), sdAll));
+if ~(cLimL > 0), cLimL = 1; end
+
 % ---- Left panel: surface S
-sd = surfaceData(surfIdx);
+sd = sdAll{surfIdx};
 CL = rC(linspace(tRange(1), tRange(2), 400));
 hSurf = surf(axL, Xs, Ys, sd.Z, sd.C, 'EdgeColor', 'none', 'FaceColor', 'interp');
 plot3(axL, CL(:,1), CL(:,2), CL(:,3), 'k', 'LineWidth', 2);
@@ -183,6 +183,13 @@ sS = app.addControl('slider', 'Arc length $s = $', 2, NumControls, @changeS, ...
 btnSurf = app.addControl('button', 'Next surface', 3, NumControls, @nextSurface, ...
     'colOrRow', 'row');
 
+% One colorbar for the surface panel (only its color limits are updated later)
+colormap(axL, Pretty_Colormap('balance'))
+clim(axL, cLimL*[-1 1])
+cbL = colorbar(axL, 'Location', 'eastoutside');
+cbL.Label.Interpreter = 'latex';
+cbL.Label.String = '$(\nabla\times\mathbf{F})\cdot\mathbf{n}$';
+
 drawSurface()
 drawPieces()
 
@@ -211,12 +218,8 @@ drawPieces()
 %% Main Draw update functions.
 % Left panel: surface, its color and arrows (only when the surface changes)
     function drawSurface()
-        sd = surfaceData(surfIdx);
+        sd = sdAll{surfIdx};
         set(hSurf, 'ZData', sd.Z, 'CData', sd.C)
-        cbL = Pretty_Color_Centered(axL, sd.C);
-        cbL.Limits = [-6,6];
-        cbL.Label.Interpreter = 'latex';
-        cbL.Label.String = '$(\nabla\times\mathbf{F})\cdot\mathbf{n}$';
         set(hFS, 'ZData', sd.za, 'UData', sd.F(:,1), 'VData', sd.F(:,2), 'WData', sd.F(:,3))
         set(hNS, 'ZData', sd.za, 'UData', sd.N(:,1), 'VData', sd.N(:,2), 'WData', sd.N(:,3))
         title(axL, {surfNames{surfIdx}, ...
@@ -282,11 +285,11 @@ drawPieces()
 
         if app.isAtLimit(sN)
             title(axR, {sprintf('$\\int_0^{%.2f} \\mathbf{F}\\cdot\\mathbf{T}\\,ds = %.4f$', s, sy(end)), ...
-                sprintf('$\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$, \\quad surface integral: $%.4f$', ...
+                sprintf('$\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$, $\\quad$ surface integral: $%.4f$', ...
                     ld.cum(end), surfInt(surfIdx))})
         else
             title(axR, {sprintf('Running sum to $s = %.2f$: $%.4f$', s, sy(end)), ...
-                sprintf('all $N = %d$ pieces: $%.4f$, \\quad surface integral: $%.4f$', ...
+                sprintf('all $N = %d$ pieces: $%.4f$, $\\quad$ surface integral: $%.4f$', ...
                     N, ld.cum(end), surfInt(surfIdx))})
         end
         drawnow limitrate
