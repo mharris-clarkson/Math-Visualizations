@@ -14,9 +14,11 @@ close all
 % Adjust these to modify selected math objects below.
 f         = @peaks;
 max_val   = 2;
-Delta_val = 0.005;   % grid spacing used to find the critical points
+Delta_val = 0.01;    % grid spacing used to find the critical points
 Delta_plot = 0.02;   % grid spacing of the drawn surface
 critTol   = 0.1;     % |grad f| below this counts as a critical point in the title
+snapEdge  = 0.95*max_val;  % snap targets with |x| or |y| beyond this are ignored (edge effects)
+sliderStep = 0.01;   % x0, y0 slider step
 x0        = 0;
 y0        = 0;
 useParaboloid = false;
@@ -43,8 +45,8 @@ ylim(app.ax, max_val*[-1, 1])
         D        = fxx*fyy - fxy^2;          % second derivative test discriminant
         gradNorm = norm([fx, fy]);
 
-        Tx = [1, 0, fx];
-        Ty = [0, 1, fy];
+        Tx = [1, 0, fx] / norm([1, 0, fx]);     % unit tangent vectors
+        Ty = [0, 1, fy] / norm([0, 1, fy]);
 
         if useParaboloid
             Zp = z + fx*u + fy*v + 0.5*(fxx*u.^2 + 2*fxy*u.*v + fyy*v.^2);
@@ -72,7 +74,8 @@ ylim(app.ax, max_val*[-1, 1])
             verdict = 'test inconclusive ($D = 0$)';
         end
         title(app.ax, {['Second Derivative Test --- ' approxStr], ...
-            sprintf('$D = f_{xx}f_{yy} - f_{xy}^2 = %.2f$, $f_{xx} = %.2f$: %s', D, fxx, verdict)})
+            sprintf('$D = f_{xx}f_{yy} - f_{xy}^2 = %.2f$, $f_{xx} = %.2f$: %s', D, fxx, verdict), ...
+            'Click or drag on the surface to move the black point'})
     end
 
 %% Make the initial plots
@@ -95,33 +98,25 @@ hPt = plot3(app.ax, x0, y0, z0, 'ko', 'MarkerSize', 8, ...
 hVx = quiver3(app.ax, x0, y0, z0, Tx(1), Tx(2), Tx(3), 0, 'r', 'LineWidth', 2);
 hVy = quiver3(app.ax, x0, y0, z0, Ty(1), Ty(2), Ty(3), 0, 'b', 'LineWidth', 2);
 hTp = surf(app.ax, x0+u, y0+v, Zp, ...
-    'FaceAlpha', 1, 'EdgeColor', 'none', 'FaceColor', [0 0 0]);
+    'FaceAlpha', 0.6, 'EdgeColor', 'none', 'FaceColor', [0.4 0.4 0.4]);
 updateTitle(D0, fxx0, g0)
 
 %% Precompute critical points for snap buttons
-% Local max / min: grid points that beat all 8 neighbours
-[localMaxMask, localMinMask] = Local_Extrema_2D(Z);
-maxList = [X(localMaxMask), Y(localMaxMask)];
-minList = [X(localMinMask), Y(localMinMask)];
-maxList(any(abs(maxList) > 1.9, 2), :) = [];
-minList(any(abs(minList) > 1.9, 2), :) = [];
-
-% Saddle points via gradient + Hessian determinant
-h_fd  = Delta_val;
-fx_g  = (circshift(Z,[0 -1]) - circshift(Z,[0  1])) / (2*h_fd);
-fy_g  = (circshift(Z,[-1 0]) - circshift(Z,[1  0])) / (2*h_fd);
-fxx_g = (circshift(Z,[0 -1]) - 2*Z + circshift(Z,[0  1])) / h_fd^2;
-fyy_g = (circshift(Z,[-1 0]) - 2*Z + circshift(Z,[1  0])) / h_fd^2;
-fxy_g = (circshift(circshift(Z,[-1 0]),[0 -1]) ...
-       - circshift(circshift(Z,[-1 0]),[0  1]) ...
-       - circshift(circshift(Z,[ 1 0]),[0 -1]) ...
-       + circshift(circshift(Z,[ 1 0]),[0  1])) / (4*h_fd^2);
-gradMag   = sqrt(fx_g.^2 + fy_g.^2);
-detH      = fxx_g.*fyy_g - fxy_g.^2;
-% One grid point per saddle: where |grad f| is smallest in its cluster
-[~, gradMin] = Local_Extrema_2D(gradMag);
-saddleMask = gradMin & (gradMag < 0.05) & (detH < 0);
-saddleList = [X(saddleMask), Y(saddleMask)];
+% Candidates: grid points where |grad f| has a local minimum. Each is refined
+% with Newton steps on grad f = 0, then classified by the second derivative test.
+[fx_g, fy_g] = Grad_f(f, X, Y);
+[~, gradMin] = Local_Extrema_2D(hypot(fx_g, fy_g));
+crit = refineCritical([X(gradMin), Y(gradMin)]);
+if isempty(crit)
+    maxList = zeros(0,2); minList = zeros(0,2); saddleList = zeros(0,2);
+else
+    Dc = Diffxx_f(f, crit(:,1), crit(:,2)).*Diffyy_f(f, crit(:,1), crit(:,2)) ...
+        - Diffxy_f(f, crit(:,1), crit(:,2)).^2;
+    fxxc = Diffxx_f(f, crit(:,1), crit(:,2));
+    maxList    = sortByValue(crit(Dc > 0 & fxxc < 0, :), 'descend');
+    minList    = sortByValue(crit(Dc > 0 & fxxc > 0, :), 'ascend');
+    saddleList = sortByValue(crit(Dc < 0, :), 'ascend');
+end
 
 maxIndex    = 1;
 minIndex    = 1;
@@ -131,23 +126,52 @@ saddleIndex = 1;
 NumControls = 6;
 
 xSlider = app.addControl('slider', '$x_0 = $', 1, NumControls, @updatePlot, ...
-    'Default', x0, 'Min', -max_val, 'Max', max_val);
+    'Default', x0, 'Min', -max_val, 'Max', max_val, 'Step', sliderStep);
 
 ySlider = app.addControl('slider', '$y_0 = $', 2, NumControls, @updatePlot, ...
-    'Default', y0, 'Min', -max_val, 'Max', max_val);
+    'Default', y0, 'Min', -max_val, 'Max', max_val, 'Step', sliderStep);
 
 btnToggle = app.addControl('button', '', 3, NumControls, ...
     @toggleApprox, 'ColorChange', true, ...
     'Toggle', ["Tangent Plane", "Tangent Paraboloid"]);
 
-app.addControl('button', 'Snap: Local Max',    4, NumControls, @goToMax);
-app.addControl('button', 'Snap: Local Min',    5, NumControls, @goToMin);
-app.addControl('button', 'Snap: Saddle Point', 6, NumControls, @goToSaddle);
+btnMax    = app.addControl('button', 'Snap: Local Max',    4, NumControls, @goToMax);
+btnMin    = app.addControl('button', 'Snap: Local Min',    5, NumControls, @goToMin);
+btnSaddle = app.addControl('button', 'Snap: Saddle Point', 6, NumControls, @goToSaddle);
 
 % Click or drag on the surface to move the point (sliders follow)
 Drag_Point_On_Surface(app.ax, f, max_val*[-1 1], max_val*[-1 1], @dragPoint);
 
 %% Functions for UI elements
+% Newton iteration on grad f = 0 from each start, keep converged in-domain
+% points and remove duplicates
+    function P = refineCritical(P0)
+        P = zeros(0,2);
+        for k = 1:size(P0,1)
+            p = P0(k,:)';
+            for it = 1:20
+                g = Grad_f(f, p);
+                H = [Diffxx_f(f,p(1),p(2)), Diffxy_f(f,p(1),p(2)); ...
+                     Diffxy_f(f,p(1),p(2)), Diffyy_f(f,p(1),p(2))];
+                if any(~isfinite(H(:))) || abs(det(H)) < 1e-8, break, end
+                dp = -H\g;
+                p = p + dp;
+                if norm(dp) < 1e-8 || any(abs(p) > max_val), break, end
+            end
+            if any(abs(p) > max_val) || norm(Grad_f(f, p)) > 1e-3, continue, end
+            if isempty(P) || all(vecnorm(P - p', 2, 2) > 1e-3)
+                P(end+1,:) = p'; %#ok<AGROW>
+            end
+        end
+    end
+
+% Snap targets away from the edge, ordered by the value of f at each point
+    function L = sortByValue(L, direction)
+        L(any(abs(L) > snapEdge, 2), :) = [];
+        [~, order] = sort(f(L(:,1), L(:,2)), direction);
+        L = L(order, :);
+    end
+
     function dragPoint(x, y)
         xSlider.Value = x;   % slider labels update on Value change
         ySlider.Value = y;
@@ -163,6 +187,7 @@ Drag_Point_On_Surface(app.ax, f, max_val*[-1 1], max_val*[-1 1], @dragPoint);
         if isempty(maxList); return; end
         xSlider.Value = maxList(maxIndex, 1);
         ySlider.Value = maxList(maxIndex, 2);
+        btnMax.String = sprintf('Snap: Local Max (%d of %d)', maxIndex, size(maxList,1));
         maxIndex = mod(maxIndex, size(maxList,1)) + 1;
         updatePlot()
     end
@@ -171,6 +196,7 @@ Drag_Point_On_Surface(app.ax, f, max_val*[-1 1], max_val*[-1 1], @dragPoint);
         if isempty(minList); return; end
         xSlider.Value = minList(minIndex, 1);
         ySlider.Value = minList(minIndex, 2);
+        btnMin.String = sprintf('Snap: Local Min (%d of %d)', minIndex, size(minList,1));
         minIndex = mod(minIndex, size(minList,1)) + 1;
         updatePlot()
     end
@@ -179,6 +205,7 @@ Drag_Point_On_Surface(app.ax, f, max_val*[-1 1], max_val*[-1 1], @dragPoint);
         if isempty(saddleList); return; end
         xSlider.Value = saddleList(saddleIndex, 1);
         ySlider.Value = saddleList(saddleIndex, 2);
+        btnSaddle.String = sprintf('Snap: Saddle Point (%d of %d)', saddleIndex, size(saddleList,1));
         saddleIndex = mod(saddleIndex, size(saddleList,1)) + 1;
         updatePlot()
     end
