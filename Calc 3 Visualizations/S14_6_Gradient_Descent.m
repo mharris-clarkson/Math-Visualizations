@@ -15,6 +15,11 @@ function S14_6_Gradient_Descent()
 %  The red arrow shows the next step, drawn 10 times longer. A third button
 %  picks a new random starting point in the domain.
 %
+%  The plot is 3D: the surface z = f(x,y) is colored in bands like a filled
+%  contour plot and the path sits on the surface. It starts in the top view
+%  (looks like a contour plot), can be rotated with the mouse, and the
+%  "3D View" button smoothly turns the camera to a 3D view and back.
+%
 %% Author Info
 %
 % This function was written by Dr Matthew Harris an assistant professor at
@@ -37,9 +42,12 @@ nLevels    = 40;       % contour levels
 xlims  = [-3, 3];
 ylims  = [-3, 3];
 startMargin = 0.1;     % random starts keep this fraction away from the edges
+view3D      = [-37.5, 30];  % [azimuth elevation] of the 3D view (top view is [0 90])
+zBoxRatio   = 0.6;     % height of the 3D box relative to its width
 
 useAscent       = false;  % false = descent, true = ascent
 useProportional = false;  % false = fixed length steps, true = steps proportional to grad f
+flatArrow       = false;  % true in the 3D view (horizontal arrow), false in the top view (tilted arrow)
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -47,15 +55,11 @@ run('setup.m')
 
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure('Gradient Descent', 1);
-view(app.ax, 0, 90)
-axis(app.ax, 'equal')
-xlim(app.ax, xlims); ylim(app.ax, ylims)
 
 %% Optional math functions for plot computations
-% One step from xPoint with the current settings
-    function step = next_step(xPoint)
-        grad = Grad_f(f, xPoint);
-        dir  = 2*double(useAscent) - 1;       % +1 ascent, -1 descent
+% One step from a point with gradient grad, using the current settings
+    function step = step_from_grad(grad)
+        dir = 2*double(useAscent) - 1;        % +1 ascent, -1 descent
         if useProportional
             step = dir * alpha * grad;
         else
@@ -63,13 +67,14 @@ xlim(app.ax, xlims); ylim(app.ax, ylims)
         end
     end
 
-% Whole path: column k+1 is the point after k steps
-    function P = compute_path()
+% Whole path: column k+1 is the point after k steps (zPath = f on the path)
+    function [P, zP] = compute_path()
         P = zeros(2, nStepsMax + 1);
         P(:, 1) = x0;
         for k = 1:nStepsMax
-            P(:, k+1) = P(:, k) + next_step(P(:, k));
+            P(:, k+1) = P(:, k) + step_from_grad(Grad_f(f, P(:, k)));
         end
+        zP = f(P(1, :), P(2, :));             % one vectorized call
     end
 
 %% Make the initial plots
@@ -77,26 +82,52 @@ res = 200;
 [xGrid, yGrid] = meshgrid(linspace(xlims(1), xlims(2), res), ...
                            linspace(ylims(1), ylims(2), res));
 zGrid = f(xGrid, yGrid);
-contourf(app.ax, xGrid, yGrid, zGrid, nLevels);
+zlims = [min(zGrid(:)), max(zGrid(:))];
+zSpan = max(diff(zlims), eps);
+zLift = 0.01*zSpan;                           % keeps the path above the surface
+
+% Level curves on the surface (lifted a hair so they are not hidden by it)
+[~, hCont] = contour3(app.ax, xGrid, yGrid, zGrid + zLift/5, nLevels, ...
+    'k', 'LineWidth', 0.5);
+levels = hCont.LevelList - zLift/5;          % levels of f itself
+
+% Surface colored in bands between the levels so the top view looks like
+% the filled contour plot
+bandIdx = discretize(zGrid, [levels, Inf]);
+bandIdx(isnan(bandIdx)) = 1;                  % below the lowest level
+surf(app.ax, xGrid, yGrid, zGrid, levels(bandIdx), ...
+    'FaceColor', 'flat', 'EdgeColor', 'none');
 colormap(app.ax, Pretty_Colormap('balance'))
 clim(app.ax, max(abs(zGrid(:)))*[-1, 1])
 colorbar(app.ax)
 Pretty_Plot(app.ax)
 
-% Path so far, start point, current point and next-step arrow
-hTrail = plot(app.ax, NaN, NaN, 'k.-', 'LineWidth', 1.5, 'MarkerSize', 12);
-hStart = plot(app.ax, x0(1), x0(2), 'ks', 'MarkerFaceColor', 'w', 'MarkerSize', 9);
-hPoint = plot(app.ax, NaN, NaN, 'ro', 'MarkerFaceColor', 'r', 'MarkerSize', 8);
-hArrow = quiver(app.ax, 0, 0, 0, 0, 0, ...
+% Path so far, start point, current point and next-step arrow (on the surface)
+hTrail = plot3(app.ax, NaN, NaN, NaN, 'k.-', 'LineWidth', 1.5, 'MarkerSize', 12);
+hStart = plot3(app.ax, x0(1), x0(2), f(x0(1), x0(2)) + zLift, 'ks', ...
+    'MarkerFaceColor', 'w', 'MarkerSize', 9);
+hPoint = plot3(app.ax, NaN, NaN, NaN, 'ro', 'MarkerFaceColor', 'r', 'MarkerSize', 8);
+hArrow = quiver3(app.ax, 0, 0, 0, 0, 0, 0, 0, ...
     'Color', 'r', 'LineWidth', 2, 'MaxHeadSize', 2);
 
-xlim(app.ax, xlims); ylim(app.ax, ylims)
+% x and y equal, z scaled so the 3D box has a sensible height
+xyWidth = max(diff(xlims), diff(ylims));
+daspect(app.ax, [1, 1, zSpan/(zBoxRatio*xyWidth)])
+xlim(app.ax, xlims); ylim(app.ax, ylims); zlim(app.ax, zlims + [0, zLift])
+view(app.ax, 0, 90)
+% Drag to rotate, scroll to zoom. (Built-in axes interactions rather than
+% rotate3d mode, which would block clicks on the LaTeX buttons/sliders.)
+app.ax.Interactions = [rotateInteraction, zoomInteraction];
+enableDefaultInteractivity(app.ax)
 
 %% Precompute math for updates
-Path = compute_path();
+tArrow   = linspace(1/15, 1, 15);             % sample points along the arrow (fraction of its length)
+arrowTilt = 0.3;                              % extra upward tilt (rise per unit run as drawn)
+zPerXY   = zSpan/(zBoxRatio*xyWidth);         % data z units per displayed x-y unit
+[Path, zPath] = compute_path();
 
 %% Build UI
-NumControls = 4;
+NumControls = 5;
 
 nSlider = app.addControl('slider', 'Steps $=$ ', 1, NumControls, @updatePlot, ...
     'Default', 0, 'Min', 0, 'Max', nStepsMax, 'Number_format', '%d', 'colOrRow', 'row');
@@ -111,6 +142,10 @@ btnRule = app.addControl('button', '', 3, NumControls, ...
 
 app.addControl('button', 'New Random Start', 4, NumControls, ...
     @randomStart, 'colOrRow', 'row');
+
+btnView = app.addControl('button', '', 5, NumControls, ...
+    @toggleView, 'colOrRow', 'row', ...
+    'Toggle', ["3D View", "Top View"]);
 
 redraw(0)
 
@@ -130,13 +165,24 @@ redraw(0)
         my = startMargin*diff(ylims);
         x0 = [xlims(1) + mx + rand*(diff(xlims) - 2*mx); ...
               ylims(1) + my + rand*(diff(ylims) - 2*my)];
-        set(hStart, 'XData', x0(1), 'YData', x0(2));
         restart()
+        set(hStart, 'XData', x0(1), 'YData', x0(2), 'ZData', zPath(1) + zLift);
+    end
+
+    % Smoothly turn the camera between the top view and the 3D view
+    function toggleView(~, ~)
+        flatArrow = logical(btnView.Value);       % flat arrow in 3D, tilted in top view
+        redraw(round(nSlider.Value))
+        if flatArrow
+            Animate_View(app.ax, view3D(1), view3D(2))
+        else
+            Animate_View(app.ax, 0, 90)
+        end
     end
 
     % Recompute the path and go back to the start point
     function restart()
-        Path = compute_path();
+        [Path, zPath] = compute_path();
         app.UpdateUISlider(nSlider, 0);
         redraw(0)
     end
@@ -147,15 +193,30 @@ redraw(0)
     end
 
     function redraw(nSteps)
+        idx   = 1:nSteps+1;
         xCurr = Path(:, nSteps + 1);
-        zVal  = f(xCurr(1), xCurr(2));
+        zVal  = zPath(nSteps + 1);
         grad  = Grad_f(f, xCurr);
-        step  = next_step(xCurr);
+        step  = step_from_grad(grad);
 
-        set(hTrail, 'XData', Path(1, 1:nSteps+1), 'YData', Path(2, 1:nSteps+1));
-        set(hPoint, 'XData', xCurr(1), 'YData', xCurr(2));
-        set(hArrow, 'XData', xCurr(1), 'YData', xCurr(2), ...
-            'UData', arrowScale*step(1), 'VData', arrowScale*step(2));
+        set(hTrail, 'XData', Path(1, idx), 'YData', Path(2, idx), ...
+            'ZData', zPath(idx) + zLift);
+        set(hPoint, 'XData', xCurr(1), 'YData', xCurr(2), 'ZData', zVal + zLift);
+        % Arrow: same x-y footprint as the step, but tilted up in z so it
+        % stays above the surface. Sample f along the arrow (one call) and
+        % raise the tip until the whole shaft clears the surface.
+        U = arrowScale*step(1);
+        V = arrowScale*step(2);
+        z0 = zVal + zLift;
+        if flatArrow
+            W = 0;                                  % 3D view: gradient is horizontal
+        else
+            zSurf = f(xCurr(1) + tArrow*U, xCurr(2) + tArrow*V) + 2*zLift;
+            W = max([arrowScale*(grad.'*step), (zSurf - z0)./tArrow]);  % tangent or clearance
+            W = W + arrowTilt*hypot(U, V)*zPerXY;   % extra visible upward tilt
+        end
+        set(hArrow, 'XData', xCurr(1), 'YData', xCurr(2), 'ZData', z0, ...
+            'UData', U, 'VData', V, 'WData', W);
 
         if useAscent
             modeStr = 'Ascent';
