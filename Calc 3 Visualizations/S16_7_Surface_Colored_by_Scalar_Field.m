@@ -19,6 +19,8 @@ close all
 % Adjust these to modify selected math objects below.
 f_surf  = @(x,y) x.^2 - y.^2;                      % geometry of the surface
 f_color = @(x,y) exp(-x.^2 - y.^2 + sin(pi*y));    % scalar field (color)
+surfTex  = 'x^2 - y^2';                            % LaTeX of the two formulas (titles)
+colorTex = 'e^{-x^2-y^2+\sin(\pi y)}';
 
 xlims = [-2 2]; ylims = [-2 2];
 res   = 150;    % grid points per side
@@ -41,13 +43,23 @@ surfHandle = surf(ax, X, Y, Z, C, ...
     'EdgeColor', 'none', ...
     'FaceColor', 'interp');
 
-cb = Pretty_Color_Positive(ax, C);
+% Colormaps and color limits for the two colorings, computed once
+cmapF = Pretty_Colormap('amp');      climF = [0, max(C(:))];
+cmapZ = Pretty_Colormap('balance');  climZ = max(abs(Z(:)))*[-1 1];
+titleF = ['Surface $z = ' surfTex '$ colored by $f(x,y) = ' colorTex '$'];
+titleZ = ['Surface $z = ' surfTex '$ colored by its height $z$'];
+
+% One colorbar, reused by both colorings
+colormap(ax, cmapF)
+clim(ax, climF)
+cb = colorbar(ax, 'Location', 'eastoutside');
 cb.Label.String = '$f(x,y)$';
+cb.Label.Interpreter = 'latex';
 
 %% Plot elements are done - Make pretty
 view(ax, 3)
 xlim(ax, xlims); ylim(ax, ylims)
-title(ax, 'Surface $z = x^2 - y^2$ colored by $f(x,y) = e^{-x^2-y^2+\sin(\pi y)}$')
+title(ax, titleF)
 
 
 %% Build UI
@@ -60,14 +72,18 @@ btnColor = app.addControl('button', '', 1, NumControls, @updatePlot, ...
     function updatePlot(~, ~)
         if btnColor.Value
             set(surfHandle, 'CData', Z)
-            cb = Pretty_Color_Centered(ax, Z);
+            colormap(ax, cmapZ)
+            clim(ax, climZ)
             cb.Label.String = '$z$';
-            title(ax, 'Surface $z = x^2 - y^2$ colored by its height $z$')
+            cb.Label.Interpreter = 'latex';
+            title(ax, titleZ)
         else
             set(surfHandle, 'CData', C)
-            cb = Pretty_Color_Positive(ax, C);
+            colormap(ax, cmapF)
+            clim(ax, climF)
             cb.Label.String = '$f(x,y)$';
-            title(ax, 'Surface $z = x^2 - y^2$ colored by $f(x,y) = e^{-x^2-y^2+\sin(\pi y)}$')
+            cb.Label.Interpreter = 'latex';
+            title(ax, titleF)
         end
     end
 
