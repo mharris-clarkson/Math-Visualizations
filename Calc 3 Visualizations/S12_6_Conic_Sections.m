@@ -12,7 +12,7 @@ close all;
 run('setup.m')
 
 %% ================== User parameters =====================
-% Cone parameters
+% Cone parameters: x^2 + y^2 = r_ratio^2 z^2
 h = 1;          % reference height of cone for slope
 r_base = 1;     % base radius
 r_ratio = r_base/h;
@@ -25,7 +25,20 @@ z_max = 25;      % Max for Z (also sets x and y)
 % a line on the cone (parabola). The cone is x^2+y^2 = r_ratio^2 z^2, so its
 % sides have slope dz/dr = h/r_base and alpha = atan(h/r_base).
 alpha = atan(1/r_ratio);
-degenTol = 1e-1; % |z0| below this counts as a plane through the vertex
+degenTol = 1e-1;   % |z0| below this counts as a plane through the vertex
+angTol   = 1e-3;   % angle tolerance (radians) for "circle" and "parabola"
+
+% Presets for the buttons, all derived from alpha: tilt theta and height z0
+zNear = 1;         % a plane close to the vertex
+zFar  = z0;        % a plane further away
+presets = struct( ...
+    'name',  {"Point", "Circle", "Ellipse", "Parabola", "Hyperbola", "Line"}, ...
+    'theta', {0,        0,        0.9*alpha, alpha,      alpha + (pi/2 - alpha)/2, alpha}, ...
+    'z0',    {0,        zFar,     zNear,     zFar,       zFar,        0});
+nFrames = 12;      % frames used to glide the sliders to a preset
+
+% Grid in the plane's own coordinates (a, b) used to find the intersection
+Na = 401;  Nb = 401;
 
 %% ========== Code below here is for making the visualizations ============
 
@@ -34,7 +47,7 @@ app = uiFigure('Conic Sections: Cone and Plane Intersection',1);
 
 %% Axes
 title(app.ax, app.fig.Name);
-Num_GUI = 8;
+Num_GUI = 2 + numel(presets);
 
 thetaSlider = app.addControl('slider', '$\theta = $ ', 1, Num_GUI, @updatePlot,...
     'Number_format','pi','Min',-pi/2,'Max',pi/2,'Default',theta);
@@ -43,64 +56,11 @@ ZSlider = app.addControl('slider', '$z_0 = $ ', 2, Num_GUI, @updatePlot,...
     'Min',-10,'Max',10,'Default',z0);
 
 %% Buttons for preset conic sections
-btn_point = app.addControl('button', "Point", 3, Num_GUI,  @update_point,...
-    'ColorChange',true);
-    function update_point(~,~)
-        app.UpdateUISlider(thetaSlider,0);
-        app.UpdateUISlider(ZSlider,0);
-        updatePlot()
-    end
-
-btn_circle = app.addControl('button', "Circle", 4, Num_GUI,  @update_circle,...
-    'ColorChange',true);
-    function update_circle(~,~)
-        app.UpdateUISlider(thetaSlider,0);
-        app.UpdateUISlider(ZSlider,5);
-        updatePlot()
-    end
-
-btn_ellipse = app.addControl('button', "Ellipse", 5, Num_GUI,  @update_btn_ellipse,...
-    'ColorChange',true);
-    function update_btn_ellipse(~,~)
-        app.UpdateUISlider(thetaSlider,alpha*0.9);
-        app.UpdateUISlider(ZSlider,1);
-        updatePlot()
-    end
-
-btn_parabola = app.addControl('button', "Parabola", 6, Num_GUI,  @update_btn_parabola,...
-    'ColorChange',true);
-    function update_btn_parabola(~,~)
-        app.UpdateUISlider(thetaSlider,alpha);
-        app.UpdateUISlider(ZSlider,5);
-        updatePlot()
-    end
-
-btn_hyperbola = app.addControl('button', "Hyperbola", 7, Num_GUI,  @update_btn_hyperbola,...
-    'ColorChange',true);
-    function update_btn_hyperbola(~,~)
-        app.UpdateUISlider(thetaSlider,alpha + pi/12);
-        app.UpdateUISlider(ZSlider,5);
-        updatePlot()
-    end
-
-
-btn_line = app.addControl('button', "Line", 8, Num_GUI,  @update_btn_line,...
-    'ColorChange',true);
-    function update_btn_line(~,~)
-        app.UpdateUISlider(thetaSlider,alpha);
-        app.UpdateUISlider(ZSlider,0);
-        updatePlot()
-    end
-
-%% Helper for button colors
-    function turn_off_Buttons()
-        btn_point.UserData.setColor(0);
-        btn_circle.UserData.setColor(0);
-        btn_ellipse.UserData.setColor(0);
-        btn_parabola.UserData.setColor(0);
-        btn_hyperbola.UserData.setColor(0);
-        btn_line.UserData.setColor(0);
-    end
+presetBtns = gobjects(1, numel(presets));
+for k = 1:numel(presets)
+    presetBtns(k) = app.addControl('button', presets(k).name, 2 + k, Num_GUI, ...
+        @(~,~) goToPreset(k), 'ColorChange', true);
+end
 
 %% Plotting elements: Create initial plots and store handles
 % Compute cone
@@ -112,17 +72,11 @@ Zc = Z;
 
 surf(app.ax,Xc,Yc,Zc,'FaceAlpha',0.7,'FaceColor',[0.2 0.6 0.9],'EdgeColor','none');
 
-% Compute plane
-[X_plane,Y_plane] = meshgrid(linspace(-10*z_max,10*z_max,2));
-Z_plane = z0*ones(size(X_plane));
+% Plane (corners are set in updatePlot to fill the axis box)
+planeSurf = surf(app.ax,zeros(2),zeros(2),zeros(2),'FaceAlpha',0.9,'FaceColor',[1 0.4 0],'EdgeColor','none');
 
-planeSurf = surf(app.ax,X_plane,Y_plane,Z_plane,'FaceAlpha',0.9,'FaceColor',[1 0.4 0],'EdgeColor','none');
-
-%% Intersection curve
-phi = [linspace(0, 2*pi, 10000-1) 2*pi];
-[x, y, z] = Compute_intersection(theta, z0);
-
-Intersect = plot3(app.ax, x, y, z, '.-k','LineWidth',2,'MarkerSize',20);
+%% Intersection curve (filled in by updatePlot)
+Intersect = plot3(app.ax, NaN, NaN, NaN, 'k','LineWidth',2);
 
 %% Clean and update
 Pretty_Plot(app.ax);
@@ -132,109 +86,108 @@ zlim(app.ax,z_max*[-1, 1]);
 view(app.ax,120, 40)
 updatePlot();
 
-%% Callback
+%% Callbacks
+% Glide both sliders to a preset, then snap them exactly onto it
+    function goToPreset(k)
+        th0 = thetaSlider.Value;  zz0 = ZSlider.Value;
+        for fr = 1:nFrames
+            u = fr/nFrames;
+            thetaSlider.Value = th0  + (presets(k).theta - th0 )*u;
+            ZSlider.Value     = zz0 + (presets(k).z0    - zz0)*u;
+            updatePlot();
+            drawnow limitrate
+        end
+        app.UpdateUISlider(thetaSlider, presets(k).theta);
+        app.UpdateUISlider(ZSlider,     presets(k).z0);
+        updatePlot()
+    end
+
     function updatePlot(~,~)
-        % A vertical plane is drawn at 89 degrees
         theta = thetaSlider.Value;
-        if abs(theta) > pi/2 - 1e-3
-            theta = sign(theta)*89*pi/180;
-        end
         z0    = ZSlider.Value;
+        c = cos(theta);  sn = sin(theta);
 
-        n = [0 sin(theta) cos(theta)];
-
-        if n(3) < 1e-9
-            Z_plane = -500*Y_plane;
-        else
-            Z_plane = z0 - (n(1)*X_plane + n(2)*Y_plane)/n(3);
+        % The plane passes through (0,0,z0) with normal n = [0 sin(theta) cos(theta)].
+        % In its own coordinates (a,b): p = [a, b cos(theta), z0 - b sin(theta)].
+        % Keep b between the values where the plane leaves the axis box.
+        bLim = [-Inf Inf];
+        if abs(c) > 1e-9
+            bLim = [-1 1]*z_max/abs(c);
         end
-        set(planeSurf,'ZData',Z_plane);
+        if abs(sn) > 1e-9
+            b12  = ([-1 1]*z_max + z0)/sn;
+            bLim = [max(bLim(1), min(b12)), min(bLim(2), max(b12))];
+        end
+        aLim = z_max*[-1 1];
 
-        [x, y, z] = Compute_intersection(theta, z0);
+        % Plane drawn exactly over the box
+        [Ap, Bp] = meshgrid(aLim, bLim);
+        set(planeSurf, 'XData', Ap, 'YData', Bp*c, 'ZData', z0 - Bp*sn);
+
+        % Intersection with the cone F = x^2 + y^2 - r^2 z^2 = 0, found
+        % numerically as the zero contour of F on the plane's grid
+        av = linspace(aLim(1), aLim(2), Na);
+        bv = linspace(bLim(1), bLim(2), Nb).';
+        F  = av.^2 + (bv.^2*c^2 - r_ratio^2*(z0 - bv*sn).^2);
+        C  = contourc(av, bv.', F, [0 0]);
+        if isempty(C)
+            % Touching only (a point or a double line): F >= 0 never changes
+            % sign, so take a level just above 0 (about two grid cells)
+            dl = 2*(av(2) - av(1));
+            C  = contourc(av, bv.', F, dl^2*[1 1]);
+        end
+        [x, y, z] = contourToLine(C, c, sn, z0);
         set(Intersect, 'XData', x, 'YData', y, 'ZData', z);
 
-        % Classify by |theta| and z0 (same z0 tolerance as Compute_intersection)
-        turn_off_Buttons()
+        % Classify by |theta| and z0 (same z0 tolerance as before)
+        for iB = 1:numel(presetBtns), presetBtns(iB).UserData.setColor(0); end
         if abs(z0) < degenTol % plane through the vertex: degenerate conics
-            if abs(abs(theta) - alpha) < 1e-3
+            if abs(abs(theta) - alpha) < angTol
                 conicType = 'Line';
-                btn_line.UserData.setColor(1);
+                kOn = 6;
             elseif abs(theta) < alpha
                 conicType = 'Point';
-                btn_point.UserData.setColor(1);
+                kOn = 1;
             else
                 conicType = 'Two Intersecting Lines';
-                btn_line.UserData.setColor(1);
+                kOn = 6;
             end
         else
-            if theta == 0
+            if abs(theta) < angTol
                 conicType = 'Circle';
-                btn_circle.UserData.setColor(1);
-            elseif abs(abs(theta) - alpha) < 1e-3
+                kOn = 2;
+            elseif abs(abs(theta) - alpha) < angTol
                 conicType = 'Parabola';
-                btn_parabola.UserData.setColor(1);
+                kOn = 4;
             elseif abs(theta) < alpha
                 conicType = 'Ellipse';
-                btn_ellipse.UserData.setColor(1);
+                kOn = 3;
             else
                 conicType = 'Hyperbola';
-                btn_hyperbola.UserData.setColor(1);
+                kOn = 5;
             end
         end
+        presetBtns(kOn).UserData.setColor(1);
 
         title(app.ax,sprintf('Cone and Plane Intersection: %s',conicType),'FontSize',18);
-
-        zlim(app.ax,[-z_max z_max]);
     end
 
 %% ========================================================================
 % Helper functions
-    function [x, y, z] = Compute_intersection(theta, z0)
-        r = r_ratio;
-        m = tan(theta);
-
-        k = r * m .* sin(phi);
-        den1 = 1 + k;
-
-        tol = 1e-15;
-
-        z = z0 ./ den1;
-
-        v1 = abs(den1) > tol;
-
-        z(~v1) = NaN;
-
-        x = r .* z .* cos(phi);
-        y = r .* z .* sin(phi);
-
-        if abs(z0) < degenTol % Degenerate cases
-            if r*abs(m) < 1 - 1e-5
-                x = zeros(size(x));
-                y = sign(theta)*x;
-                z = x;
-            elseif abs(r*abs(m) - 1) < 1e-3
-                t = linspace(-1*z_max, 1*z_max, length(phi));
-                x = 0*t;
-                y = sign(theta)*t;
-                z = -m*sign(theta)*t;
-            else
-                t = linspace(-1*z_max,1*z_max,length(phi)/2-1);
-                slope = sqrt(abs(r^2 * m^2 - 1));
-
-                x = [sign(theta)*slope*t NaN NaN -slope*t];
-                y = [sign(theta)*t NaN NaN t];
-                z = [-sign(theta)*m*t NaN NaN -m*t];
-            end
+% Turn the contourc matrix (several pieces, each with a header column) into
+% one NaN-separated 3D line in the plane [a, b cos, z0 - b sin]
+    function [x, y, z] = contourToLine(C, c, sn, z0)
+        a = [];  b = [];
+        kc = 1;
+        while kc < size(C, 2)
+            m = C(2, kc);
+            a = [a, C(1, kc+1:kc+m), NaN]; %#ok<AGROW>
+            b = [b, C(2, kc+1:kc+m), NaN]; %#ok<AGROW>
+            kc = kc + m + 1;
         end
-
-        dx = diff(x);
-        dy = diff(y);
-        dz = diff(z);
-
-        jump = [false, (dx.^2 + dy.^2 + dz.^2) > 1e3*z_max];
-
-        x(jump) = NaN;
-        y(jump) = NaN;
-        z(jump) = NaN;
+        if isempty(a), a = NaN; b = NaN; end
+        x = a;
+        y = b*c;
+        z = z0 - b*sn;
     end
 end
