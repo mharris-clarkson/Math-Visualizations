@@ -8,7 +8,8 @@ function S16_7_Surface_Integral_Scalar_Field()
 %      sum f(x_c,y_c) sqrt(1 + f_x^2 + f_y^2) dx dy   ->   iint_S f dS
 %  and the same sum with f = 1, which gives the surface area.
 %    N slider       - number of cells per side (N^2 tangent planes)
-%    Vectors button - hide/show the center points and arrows (faster for large N)
+%    Vectors button - hide/show the center points and arrows. They are hidden
+%                     automatically above N = vecMaxN (too crowded and slow)
 %
 %% Author Info
 %
@@ -28,7 +29,8 @@ resHigh  = 150;   % resolution of the reference surface (drawing only)
 resLow0  = 1;     % initial N
 resMax   = 31;    % largest N on the slider
 arrowLen = 0.2;   % length of the normal / r_x / r_y arrows
-zLift    = 0.01;  % planes drawn this far above S
+zLiftFrac = 0.03; % planes drawn this fraction of the height range above S
+vecMaxN  = 15;    % vectors are hidden by default above this N
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -52,8 +54,9 @@ AreaTrue     = integral2(dSdA, xlims(1), xlims(2), ylims(1), ylims(2), 'AbsTol',
 [XH, YH] = meshgrid(linspace(xlims(1), xlims(2), resHigh), ...
                     linspace(ylims(1), ylims(2), resHigh));
 ZH = f_surf(XH, YH);
+zLift = zLiftFrac*(max(ZH(:)) - min(ZH(:)));   % lift planes clear of the surface
 CH = f_color(XH, YH);
-surf(ax, XH, YH, ZH, CH, 'FaceAlpha', 0.8, 'EdgeColor', 'none');
+surf(ax, XH, YH, ZH, CH, 'FaceAlpha', 0.6, 'EdgeColor', 'none');
 
 cb = Pretty_Color_Positive(ax, CH);
 cb.Label.String = '$f(x,y)$';
@@ -100,6 +103,13 @@ setSliderLabel(resLow0)
         end
     end
 
+    function autoHideVectors(N)
+        % Crossing vecMaxN hides (or restores) the vectors and syncs the button
+        if (N > vecMaxN) == (Ncurrent > vecMaxN), return, end
+        btnVec.Value = N > vecMaxN;
+        toggleVectors()
+    end
+
     function setSliderLabel(N)
         sRes.UserData.label.String = sprintf('$N = %d$ (%d planes)', N, N^2);
     end
@@ -109,8 +119,6 @@ setSliderLabel(resLow0)
             sprintf('$\\int\\!\\!\\int_S f\\,dS$: exact $= %.5f$, sum $= %.5f$, planes $= %d$', ...
                 IntegralTrue, cc.Sf, N^2), ...
             sprintf('Area of $S$: exact $= %.5f$, sum $= %.5f$', AreaTrue, cc.SA)})
-        app.fig.Name = sprintf('Integral: exact = %.5f, approx = %.5f, planes = %d', ...
-            IntegralTrue, cc.Sf, N^2);
     end
 
     function updateArrows(cc)
@@ -130,9 +138,9 @@ setSliderLabel(resLow0)
         if N == Ncurrent
             return
         end
-        Ncurrent = N;
-
         c = computeCells(N);
+        autoHideVectors(N)
+        Ncurrent = N;
         set(planePatch, 'Faces', c.Faces, 'Vertices', c.Vertices, ...
             'FaceVertexCData', c.fc)
         if ~btnVec.Value
