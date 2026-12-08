@@ -37,7 +37,7 @@ title(app.ax, app.fig.Name);
 Num_GUI = 8;
 
 thetaSlider = app.addControl('slider', '$\theta = $ ', 1, Num_GUI, @updatePlot,...
-    'Number_format','%d','AddToEnd','$^\circ$','Min',-90,'Max',90,'Default',0);
+    'Number_format','pi','Min',-pi/2,'Max',pi/2,'Default',theta);
 
 ZSlider = app.addControl('slider', '$z_0 = $ ', 2, Num_GUI, @updatePlot,...
     'Min',-10,'Max',10,'Default',z0);
@@ -62,7 +62,7 @@ btn_circle = app.addControl('button', "Circle", 4, Num_GUI,  @update_circle,...
 btn_ellipse = app.addControl('button', "Ellipse", 5, Num_GUI,  @update_btn_ellipse,...
     'ColorChange',true);
     function update_btn_ellipse(~,~)
-        app.UpdateUISlider(thetaSlider,alpha*0.9*180/pi);
+        app.UpdateUISlider(thetaSlider,alpha*0.9);
         app.UpdateUISlider(ZSlider,1);
         updatePlot()
     end
@@ -70,7 +70,7 @@ btn_ellipse = app.addControl('button', "Ellipse", 5, Num_GUI,  @update_btn_ellip
 btn_parabola = app.addControl('button', "Parabola", 6, Num_GUI,  @update_btn_parabola,...
     'ColorChange',true);
     function update_btn_parabola(~,~)
-        app.UpdateUISlider(thetaSlider,alpha*180/pi);
+        app.UpdateUISlider(thetaSlider,alpha);
         app.UpdateUISlider(ZSlider,5);
         updatePlot()
     end
@@ -78,7 +78,7 @@ btn_parabola = app.addControl('button', "Parabola", 6, Num_GUI,  @update_btn_par
 btn_hyperbola = app.addControl('button', "Hyperbola", 7, Num_GUI,  @update_btn_hyperbola,...
     'ColorChange',true);
     function update_btn_hyperbola(~,~)
-        app.UpdateUISlider(thetaSlider,alpha*180/pi + pi/12*180/pi);
+        app.UpdateUISlider(thetaSlider,alpha + pi/12);
         app.UpdateUISlider(ZSlider,5);
         updatePlot()
     end
@@ -87,7 +87,7 @@ btn_hyperbola = app.addControl('button', "Hyperbola", 7, Num_GUI,  @update_btn_h
 btn_line = app.addControl('button', "Line", 8, Num_GUI,  @update_btn_line,...
     'ColorChange',true);
     function update_btn_line(~,~)
-        app.UpdateUISlider(thetaSlider,alpha*180/pi);
+        app.UpdateUISlider(thetaSlider,alpha);
         app.UpdateUISlider(ZSlider,0);
         updatePlot()
     end
@@ -135,7 +135,7 @@ updatePlot();
 %% Callback
     function updatePlot(~,~)
         % A vertical plane is drawn at 89 degrees
-        theta = round(thetaSlider.Value) * pi/180;
+        theta = thetaSlider.Value;
         if abs(theta) > pi/2 - 1e-3
             theta = sign(theta)*89*pi/180;
         end
