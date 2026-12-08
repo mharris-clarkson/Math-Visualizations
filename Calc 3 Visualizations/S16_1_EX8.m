@@ -27,7 +27,9 @@ run('setup.m')
 app = uiFigure('Conservative Vector Field', 1);
 ax = app.ax(1);
 
+axis(ax, [lims lims])
 axis(ax, 'equal')
+xlabel(ax, '$x$'); ylabel(ax, '$y$')
 title(ax, 'Conservative vector field with potential contours')
 
 %% Vector field F = sgn*grad(phi)
@@ -35,8 +37,9 @@ title(ax, 'Conservative vector field with potential contours')
 [Fx, Fy] = Grad_f(phi, X, Y);
 quiver(ax, X, Y, sgn*Fx, sgn*Fy)
 
-%% Contours of the potential
+%% Contours of the potential, with their values labeled
 [Xc, Yc] = meshgrid(linspace(lims(1), lims(2), 200));
-contour(ax, Xc, Yc, phi(Xc, Yc), nContours, 'r', 'LineWidth', 2)
+[C, hC] = contour(ax, Xc, Yc, phi(Xc, Yc), nContours, 'r', 'LineWidth', 2);
+clabel(C, hC, 'Color', 'r')
 
 end
