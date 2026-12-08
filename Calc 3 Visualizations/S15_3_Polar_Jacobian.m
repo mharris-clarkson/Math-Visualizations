@@ -3,6 +3,10 @@ function S15_3_Polar_Jacobian()
 % Shows a small Cartesian rectangle and a small polar "wedge" element,
 % both draggable with the mouse, each displaying its own area as it
 % moves -- a hands-on comparison of dA = dx*dy vs dA = r*dr*dtheta.
+% Sliders set Delta r and Delta theta. The title compares the wedge's exact
+% area 1/2((r+Delta r)^2 - r^2) Delta theta with r Delta r Delta theta:
+% their ratio 1 + Delta r/(2r) goes to 1 as the wedge shrinks, which is
+% why dA = r dr dtheta.
 %
 %% Author Info
 %
@@ -16,6 +20,7 @@ close all
 x0 = 2; dx = 1;
 y0 = 2; dy = 1;
 dtheta = 1; dr = 1;
+dMin = 0.05;   % smallest Delta r and Delta theta on the sliders
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
@@ -24,7 +29,6 @@ ax = app.ax(1);
 axis(ax, 'equal')
 Pretty_Plot(app.ax)
 xlim(ax, [-4 4]); ylim(ax, [-4 4]);
-title(ax, 'Cartesian vs Polar (Draggable)')
 
 %% Cartesian patch
 xC = [x0 x0+dx x0+dx x0];
@@ -36,17 +40,19 @@ hCartText = text(ax, 0, 0, '', 'HorizontalAlignment', 'center', ...
 
 %% Polar patch
 [theta0, r0] = cart2pol(x0, y0);
-
-theta = linspace(theta0, theta0+dtheta, 200);
-[xt1, yt1] = pol2cart(theta, r0);
-[xt2, yt2] = pol2cart(fliplr(theta), r0+dr);
-
-hPolar = patch(ax, [xt1 xt2], [yt1 yt2], 'r', 'FaceAlpha', 0.4, 'ButtonDownFcn', @startDragPolar);
+hPolar = patch(ax, NaN, NaN, 'r', 'FaceAlpha', 0.4, 'ButtonDownFcn', @startDragPolar);
 hPolarText = text(ax, 0, 0, '', 'HorizontalAlignment', 'center', ...
     'VerticalAlignment', 'middle', 'FontSize', 14, 'FontWeight', 'bold', ...
     'PickableParts', 'none');
 
-updateAreaText()
+%% Build UI
+NumControls = 2;
+sDr  = app.addControl('slider', '$\Delta r = $', 1, NumControls, @changeSize, ...
+    'Default', dr, 'Min', dMin, 'Max', 1);
+sDth = app.addControl('slider', '$\Delta\theta = $', 2, NumControls, @changeSize, ...
+    'Default', dtheta, 'Min', dMin, 'Max', 1);
+
+drawPolar()
 
 %% Shared drag state
 dragging    = '';
@@ -54,6 +60,12 @@ startPoint  = [0 0];
 startParams = struct;
 
 %% Callbacks
+function changeSize(~, ~)
+    dr     = sDr.Value;
+    dtheta = sDth.Value;
+    drawPolar()
+end
+
 function startDragCartesian(~, ~)
     dragging   = 'cart';
     startPoint = ax.CurrentPoint(1,1:2);
@@ -81,19 +93,13 @@ function draggingMotion(~, ~)
             x0 = startParams.x0 + dp(1);
             y0 = startParams.y0 + dp(2);
             set(hCart, 'XData', [x0 x0+dx x0+dx x0], 'YData', [y0 y0 y0+dy y0+dy])
-
+            updateAreaText()
         case 'polar'
             cx = startParams.r0*cos(startParams.theta0) + dp(1);
             cy = startParams.r0*sin(startParams.theta0) + dp(2);
             [theta0, r0] = cart2pol(cx, cy);
-
-            theta = linspace(theta0, theta0+dtheta, 200);
-            [xt1, yt1] = pol2cart(theta, r0);
-            [xt2, yt2] = pol2cart(fliplr(theta), r0+dr);
-            set(hPolar, 'XData', [xt1 xt2], 'YData', [yt1 yt2])
+            drawPolar()
     end
-
-    updateAreaText()
 end
 
 function stopDrag(~, ~)
@@ -102,10 +108,22 @@ function stopDrag(~, ~)
     dragging = '';
 end
 
-%% Both areas, written at the centroid of each element
+%% Main Draw update function.
+% The wedge r0 <= r <= r0 + dr, theta0 <= theta <= theta0 + dtheta
+function drawPolar()
+    theta = linspace(theta0, theta0+dtheta, 200);
+    [xt1, yt1] = pol2cart(theta, r0);
+    [xt2, yt2] = pol2cart(fliplr(theta), r0+dr);
+    set(hPolar, 'XData', [xt1 xt2], 'YData', [yt1 yt2])
+    updateAreaText()
+end
+
+% Both areas, written at the centroid of each element, and the comparison
+% of the wedge's exact area with r dr dtheta in the title
 function updateAreaText()
     A_cart  = dx*dy;
     A_polar = 0.5*((r0+dr)^2 - r0^2)*dtheta;
+    A_jac   = r0*dr*dtheta;
 
     xc = x0 + dx/2;
     yc = y0 + dy/2;
@@ -117,6 +135,10 @@ function updateAreaText()
 
     set(hCartText, 'Position', [xc yc], 'String', sprintf('%.3f', A_cart))
     set(hPolarText, 'Position', [xp yp], 'String', sprintf('%.3f', A_polar))
+    title(ax, {sprintf(['Wedge: exact area $\\frac{1}{2}\\left((r+\\Delta r)^2 - r^2\\right)\\Delta\\theta = %.4f$, ' ...
+        '\\quad $r\\,\\Delta r\\,\\Delta\\theta = %.4f$'], A_polar, A_jac), ...
+        sprintf('ratio $= 1 + \\frac{\\Delta r}{2r} = %.4f \\to 1$ as $\\Delta r, \\Delta\\theta \\to 0$ \\quad (drag either shape)', ...
+        A_polar/A_jac)})
 end
 
 end

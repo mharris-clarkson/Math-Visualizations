@@ -9,7 +9,7 @@ function scripts = Find_Visualization_Scripts(options)
 %
 %% Syntax
 %
-% s = Find_Visualization_Scripts()                       % Calc 3 + Advanced only
+% s = Find_Visualization_Scripts()                       % Calc 1, 2, 3 + Advanced only
 % s = Find_Visualization_Scripts('IncludeWIP', true)     % also Work In progress
 %                                                        % (only if the folder exists)
 %
@@ -24,7 +24,7 @@ function scripts = Find_Visualization_Scripts(options)
 
 arguments
     options.Root       {mustBeTextScalar} = fileparts(fileparts(mfilename('fullpath')))
-    options.Folders    string = ["Calc 3 Visualizations", "Advanced Engineering Mathematics Visualizations"]
+    options.Folders    string = ["Calc 1 Visualizations", "Calc 2 Visualizations", "Calc 3 Visualizations", "Advanced Engineering Mathematics Visualizations"]
     % Work In progress is only tested when asked for (and the folder exists)
     options.IncludeWIP logical = false
     % Files that are not visualizations at all (never listed)
@@ -53,10 +53,10 @@ for f = folders
         full = fullfile(files(k).folder, files(k).name);
         rel  = erase(full, [char(options.Root) filesep]);
         if contains(rel, [filesep 'Helper' filesep]), continue, end   % helper copies in WIP
-        % Short, readable test names: C3_..., AEM_..., WIP_... (max 63 chars)
-        abbrev = regexprep(char(f), {'^Calc 3 Visualizations$', ...
+        % Short, readable test names: C1_..., C2_..., C3_..., AEM_..., WIP_... (max 63 chars)
+        abbrev = regexprep(char(f), {'^Calc 1 Visualizations$', '^Calc 2 Visualizations$', '^Calc 3 Visualizations$', ...
             '^Advanced Engineering Mathematics Visualizations$', '^Work In progress$'}, ...
-            {'C3', 'AEM', 'WIP'});
+            {'C1', 'C2', 'C3', 'AEM', 'WIP'});
         [~, nm] = fileparts(files(k).name);
         key  = matlab.lang.makeValidName([abbrev '_' nm]);
         key  = key(1:min(end, namelengthmax - 4));

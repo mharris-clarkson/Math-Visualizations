@@ -25,7 +25,7 @@ gapSec       = 0.5;      % silence inserted between images in the combined file
 inDir        = 'PNGs to Convert';
 outDir       = 'wav files';
 combinedFile = fullfile(outDir, 'All_In_One.wav');
-print_Progress = false;
+print_Progress = 1;
 
 if ~exist(outDir, 'dir')
     mkdir(outDir)

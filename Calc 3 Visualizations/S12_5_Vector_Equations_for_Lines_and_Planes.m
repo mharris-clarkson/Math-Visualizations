@@ -129,7 +129,7 @@ updatePlot()
 
     function toggleNormalView(src,~)
         if src.Value
-            view(app.ax(1), -44.8, -48);
+            view(app.ax(1), n(:).');   % look straight down the normal: the plane is face-on
         else
             view(app.ax(1), 7, 32);
         end

@@ -20,8 +20,8 @@ f   = @(x,y) (r2(x,y) < 1) .* exp(1./(r2(x,y) - 1));
 max_val   = 1.4;
 Delta_val = 0.05;
 
-x0 = -0.4;   % initial base point
-y0 = -0.3;
+x0 = 0.4;   % initial base point
+y0 = 0.3;
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries

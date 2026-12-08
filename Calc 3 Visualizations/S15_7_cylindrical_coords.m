@@ -66,10 +66,6 @@ redraw(rmin, rmax, thetamin, thetamax, zmin, zmax)
         [R, Z] = meshgrid(r, z);
         setSurf(hTmin, R*cos(thmin), R*sin(thmin), Z, R)
         setSurf(hTmax, R*cos(thmax), R*sin(thmax), Z, R)
-
-        xlim(ax,[-5,5])
-        ylim(ax,[-5,5])
-        zlim(ax,[-5,5])
         drawnow limitrate
     end
 end
