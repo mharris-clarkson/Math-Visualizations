@@ -45,6 +45,7 @@ hN = quiver3(app.ax, 0,0,0, n(1),n(2),n(3), 0, 'k', 'LineWidth',2, 'MaxHeadSize'
 offset   = 0.05;
 hLabelV1 = text(app.ax, v1(1)+offset, v1(2)+offset, v1(3)+offset, '$\mathbf{u}$', 'FontSize',18, 'Color','r');
 hLabelV2 = text(app.ax, v2(1)+offset, v2(2)+offset, v2(3)+offset, '$\mathbf{v}$', 'FontSize',18, 'Color','b');
+hLabelV3 = text(app.ax, v3(1)+offset, v3(2)+offset, v3(3)+offset, '$\mathbf{w}$', 'FontSize',18, 'Color',[0 0.6 0], 'Visible','off');
 hLabelN  = text(app.ax, n(1)+offset,  n(2)+offset,  n(3)+offset,  '$\mathbf{n}=\mathbf{u}\times\mathbf{v}$', 'FontSize',18, 'Color','k');
 
 mid   = (v1+v2)/2;
@@ -58,7 +59,10 @@ hVolText = text(app.ax, 0,0,0, '', 'FontSize',18, 'FontWeight','bold', ...
 
 Pretty_Plot(app.ax)
 
-minaxis = 5;
+% The axes grow in steps of axisStep (never below minaxis) so the box does
+% not rescale on every tiny slider move
+minaxis  = 5;
+axisStep = 2;
 set(app.ax,'XLim', minaxis*[-1,1], ...
     'YLim', minaxis*[-1,1], ...
     'ZLim', minaxis*[-1,1])
@@ -67,17 +71,17 @@ set(app.ax,'XLim', minaxis*[-1,1], ...
 %% Build UI
 NumControls = 11;
 
-s_v1x  = app.addControl('slider', '$u_x = $', 1, NumControls, @updatePlot, 'Default', v1(1), 'Min', -2, 'Max', 2);
-s_v1y  = app.addControl('slider', '$u_y = $', 2, NumControls, @updatePlot, 'Default', v1(2), 'Min', -2, 'Max', 2);
-s_v1z  = app.addControl('slider', '$u_z = $', 3, NumControls, @updatePlot, 'Default', v1(3), 'Min', -2, 'Max', 2);
+s_v1x  = app.addControl('slider', '$u_x = $', 1, NumControls, @updatePlot, 'Default', v1(1), 'Min', -2, 'Max', 2, 'Step', 0.25);
+s_v1y  = app.addControl('slider', '$u_y = $', 2, NumControls, @updatePlot, 'Default', v1(2), 'Min', -2, 'Max', 2, 'Step', 0.25);
+s_v1z  = app.addControl('slider', '$u_z = $', 3, NumControls, @updatePlot, 'Default', v1(3), 'Min', -2, 'Max', 2, 'Step', 0.25);
 
-s_v2x  = app.addControl('slider', '$v_x = $', 4, NumControls, @updatePlot, 'Default', v2(1), 'Min', -2, 'Max', 2);
-s_v2y  = app.addControl('slider', '$v_y = $', 5, NumControls, @updatePlot, 'Default', v2(2), 'Min', -2, 'Max', 2);
-s_v2z  = app.addControl('slider', '$v_z = $', 6, NumControls, @updatePlot, 'Default', v2(3), 'Min', -2, 'Max', 2);
+s_v2x  = app.addControl('slider', '$v_x = $', 4, NumControls, @updatePlot, 'Default', v2(1), 'Min', -2, 'Max', 2, 'Step', 0.25);
+s_v2y  = app.addControl('slider', '$v_y = $', 5, NumControls, @updatePlot, 'Default', v2(2), 'Min', -2, 'Max', 2, 'Step', 0.25);
+s_v2z  = app.addControl('slider', '$v_z = $', 6, NumControls, @updatePlot, 'Default', v2(3), 'Min', -2, 'Max', 2, 'Step', 0.25);
 
-s_v3x  = app.addControl('slider', '$w_x = $', 7, NumControls, @updatePlot, 'Default', v3(1), 'Min', -2, 'Max', 2, 'Visible', 'off');
-s_v3y  = app.addControl('slider', '$w_y = $', 8, NumControls, @updatePlot, 'Default', v3(2), 'Min', -2, 'Max', 2, 'Visible', 'off');
-s_v3z  = app.addControl('slider', '$w_z = $', 9, NumControls, @updatePlot, 'Default', v3(3), 'Min', -2, 'Max', 2, 'Visible', 'off');
+s_v3x  = app.addControl('slider', '$w_x = $', 7, NumControls, @updatePlot, 'Default', v3(1), 'Min', -2, 'Max', 2, 'Step', 0.25, 'Visible', 'off');
+s_v3y  = app.addControl('slider', '$w_y = $', 8, NumControls, @updatePlot, 'Default', v3(2), 'Min', -2, 'Max', 2, 'Step', 0.25, 'Visible', 'off');
+s_v3z  = app.addControl('slider', '$w_z = $', 9, NumControls, @updatePlot, 'Default', v3(3), 'Min', -2, 'Max', 2, 'Step', 0.25, 'Visible', 'off');
 
 btnArea = app.addControl('button', 'Show Area',           10, NumControls, @toggleArea, 'ColorChange', true);
 btnPara = app.addControl('button', 'Show Parallelepiped', 11, NumControls, @togglePara, 'ColorChange', true);
@@ -115,7 +119,12 @@ btnPara = app.addControl('button', 'Show Parallelepiped', 11, NumControls, @togg
         set(hLabelV2, 'Position', v+offset)
         set(hLabelN,  'Position', n+offset)
 
-        axislim =  max(abs([minaxis,v,u,w,n]));
+        % Only count w (and the box built from it) when the parallelepiped is shown
+        extent = [minaxis, u, v, n];
+        if btnPara.Value
+            extent = [extent, w, u+v, u+w, v+w, u+v+w];
+        end
+        axislim = axisStep*ceil(max(abs(extent))/axisStep);
         set(app.ax,'XLim', axislim*[-1,1], ...
             'YLim', axislim*[-1,1], ...
             'ZLim', axislim*[-1,1])
@@ -128,10 +137,12 @@ btnPara = app.addControl('button', 'Show Parallelepiped', 11, NumControls, @togg
             set(hVolText, 'Position',mean(verts,1), ...
                 'String',sprintf('Volume = %.2f', vol), 'Visible','on')
             set(hV3, 'Visible','on')
+            set(hLabelV3, 'Position', w+offset, 'Visible','on')
         else
             set(hPara,    'Visible','off')
             set(hVolText, 'Visible','off')
             set(hV3,      'Visible','off')
+            set(hLabelV3, 'Visible','off')
         end
     end
 end
