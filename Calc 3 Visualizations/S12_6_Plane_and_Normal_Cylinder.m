@@ -11,14 +11,12 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-% Cross-section of the cylinder. A triangle:
-x = [0,                   -0.5,            0.5];
-y = [1/sqrt(3), -1/(2*sqrt(3)), -1/(2*sqrt(3))];
-
-% or any curve x(t), y(t) (this one overrides the triangle)
-t = linspace(0,1,50);
-x = cos(2*pi*t);
-y = sin(2*pi*t);
+% Cross-section of the cylinder: any closed curve x(s), y(s). A circle here;
+% a triangle would be x = [0 -0.5 0.5], y = [1/sqrt(3) -1/(2*sqrt(3)) -1/(2*sqrt(3))].
+sCurve = linspace(0,1,200);
+x = cos(2*pi*sCurve);
+y = sin(2*pi*sCurve);
+half = 2;     % cylinder length and plane size: from -half to half
 
 % initial angles
 theta0 = 0;
@@ -34,48 +32,47 @@ app = uiFigure("Cylinder with Normal Plane",1);
 %% Optional math functions for plot computations
 view(app.ax,65,40);
 
-% Compute normal vector for plane
+% Compute normal vector for plane (column)
     function n = normal_to_plane(theta,phi)
-        n = [cos(theta)*sin(phi), ...
-            sin(theta)*sin(phi), ...
+        n = [cos(theta)*sin(phi); ...
+            sin(theta)*sin(phi); ...
             cos(phi) ];
         n = n / norm(n);
     end
 
-% Compute cylinder and plane data
+% Compute cylinder and plane data: e1, e2 span the plane with normal n and
+% the cylinder is the curve T (drawn in that plane) swept along n
     function [Xc, Yc, Zc, Xp, Yp, Zp, Xint, Yint, Zint] = cylinder_and_plane(n)
         if abs(n(3)) < 0.9
             ref = [0;0;1];
         else
             ref = [0;1;0];
         end
-        e1 = cross(n, ref)';
+        e1 = cross(n, ref);
         e1 = e1 / norm(e1);
-        e2 = cross(n, e1')';
+        e2 = cross(n, e1);
         e2 = e2 / norm(e2);
-        t = linspace(-2,2,2);
-        Xc = zeros(size(T,1),numel(t));
-        Yc = Xc; Zc = Xc;
-        for k = 1:numel(t)
-            pts = T(:,1)*e1.' + T(:,2)*e2.' + t(k)*n;
-            Xc(:,k) = pts(:,1);
-            Yc(:,k) = pts(:,2);
-            Zc(:,k) = pts(:,3);
-        end
+
+        P = T * [e1 e2].';                  % curve points in 3D (N x 3)
+        Xint = P(:,1);  Yint = P(:,2);  Zint = P(:,3);
+
+        % Cylinder: the curve shifted along n to each end (N x 2)
+        L  = [-half, half];
+        Xc = P(:,1) + n(1)*L;
+        Yc = P(:,2) + n(2)*L;
+        Zc = P(:,3) + n(3)*L;
+
+        % Plane through the origin spanned by e1 and e2
         Xp = U*e1(1) + V*e2(1);
         Yp = U*e1(2) + V*e2(2);
         Zp = U*e1(3) + V*e2(3);
-
-        Xint = T(:,1)*e1(1) + T(:,2)*e2(1);
-        Yint = T(:,1)*e1(2) + T(:,2)*e2(2);
-        Zint = T(:,1)*e1(3) + T(:,2)*e2(3);
     end
 
 
 %% ============== Make the initial plots =================================
-T = [x', y'];
+T = [x(:), y(:)];
 T = [T; T(1,:)];      % close the curve
-[U,V] = meshgrid(linspace(-2, 2, 2));
+[U,V] = meshgrid([-half half]);
 
 n = normal_to_plane(theta0,phi0);
 Normal_vec = quiver3(app.ax,0,0,0, ...
@@ -88,17 +85,17 @@ Normal_vec_text = text(app.ax, ...
 
 [Xc, Yc, Zc, Xp, Yp, Zp, Xint, Yint, Zint] = cylinder_and_plane(n);
 
-cylinder = surf(app.ax,Xc,Yc,Zc, ...
+hCyl = surf(app.ax,Xc,Yc,Zc, ...
     'FaceAlpha',0.5, ...
     'FaceColor',[0.85 0.4 0.1], ...
     'EdgeColor','none');
 
-plane = surf(app.ax, Xp, Yp, Zp, ...
+hPlane = surf(app.ax, Xp, Yp, Zp, ...
     'FaceAlpha',0.9, ...
     'EdgeColor','none', ...
     'FaceColor',[0.2 0.6 0.9]);
 
-intersection = plot3(app.ax, Xint, Yint, Zint, ...
+hInt = plot3(app.ax, Xint, Yint, Zint, ...
     'b','LineWidth', 2);
 
 plot_xyz_axis(app.ax, 1, 1, 1)
@@ -106,9 +103,10 @@ plot_xyz_axis(app.ax, 1, 1, 1)
 legend(app.ax,'Normal Vector to Plane','Cylinder','Plane','Intersection of Cylinder and Plane', ...
     'Location', 'northwest');
 
-xlim(app.ax, [-2.5,2.5])
-ylim(app.ax, [-2.5,2.5])
-zlim(app.ax,[-2.5,2.5])
+lim = half + 0.5;
+xlim(app.ax, [-lim,lim])
+ylim(app.ax, [-lim,lim])
+zlim(app.ax, [-lim,lim])
 
 %% Build UI
 title(app.ax,app.fig.Name)
@@ -142,8 +140,8 @@ update()
         set(Normal_vec_text, 'Position', [n(1), n(2), n(3)])
 
         [Xc, Yc, Zc, Xp, Yp, Zp, Xint, Yint, Zint] = cylinder_and_plane(n);
-        set(cylinder, 'XData',Xc, 'YData',Yc, 'ZData',Zc)
-        set(plane, 'XData',Xp, 'YData',Yp, 'ZData',Zp)
-        set(intersection, 'XData',Xint, 'YData',Yint, 'ZData',Zint)
+        set(hCyl, 'XData',Xc, 'YData',Yc, 'ZData',Zc)
+        set(hPlane, 'XData',Xp, 'YData',Yp, 'ZData',Zp)
+        set(hInt, 'XData',Xint, 'YData',Yint, 'ZData',Zint)
     end
 end
