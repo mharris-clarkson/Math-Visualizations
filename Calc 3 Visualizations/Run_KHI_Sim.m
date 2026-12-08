@@ -46,9 +46,9 @@ delta = 0.01 / k0;  % Shear-layer thickness (thin -> fast KHI onset)
 amp = 1e-3;         % Amplitude of vortex-sheet perturbation
 
 % --- I/O ---
-save_data = ~isfile('KH_data.mat');   % save only if there is no data yet
+filename  = fullfile(fileparts(mfilename('fullpath')), 'KH_data.mat');
+save_data = ~isfile(filename);   % save only if there is no data yet
 plot_data = true;
-filename  = 'KH_data.mat';
 
 
 %% =========================================================================
@@ -113,12 +113,18 @@ dealias(:, kx_cut+1 : end-kx_cut) = 0;
 %  =========================================================================
 
 if save_data
-    num_snapshots = round(tmax / T_plot_and_save);
+    num_snapshots = round(tmax / T_plot_and_save) + 1;   % +1 for t = 0
     U_store    = zeros(Ny, Nx, num_snapshots);
     V_store    = zeros(Ny, Nx, num_snapshots);
     VORT_store = zeros(Ny, Nx, num_snapshots);
     T_store    = zeros(1,  num_snapshots);
-    snap_idx   = 1;
+
+    % Initial-state snapshot (t = 0)
+    U_store   (:,:,1) = u;
+    V_store   (:,:,1) = v;
+    VORT_store(:,:,1) = -real(ifft2(omega));
+    T_store   (1)     = 0;
+    snap_idx   = 2;
 end
 
 
