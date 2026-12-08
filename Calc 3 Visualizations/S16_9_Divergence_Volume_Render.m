@@ -1,6 +1,6 @@
 function S16_9_Divergence_Volume_Render()
 %% Smooth volume rendering of div F inside the unit ball.
-%  For F = <x^2 - y, y^2 - z, z^2 - x>, div F = 2x + 2y + 2z. The value of
+%  For the vector field F set in the user parameters, the value of
 %  div F (scaled to [-1, 1]) sets the color (blue sink to red source), and
 %  the opacity grows with |div F| and fades toward the sphere, so the
 %  regions where the field spreads out or piles up glow like clouds.
@@ -24,12 +24,13 @@ close all
 F1 = @(x,y,z) x.^2 - y;        % vector field F = <F1, F2, F3>
 F2 = @(x,y,z) y.^2 - z;
 F3 = @(x,y,z) z.^2 - x;
+FTex = '\langle x^2 - y,\ y^2 - z,\ z^2 - x \rangle';   % LaTeX of F (title)
 
 N         = 60;                % grid points per side of the volume
 gammaA    = 0.8;               % opacity = |div F|^gammaA
 opacity0  = 0.35;              % overall opacity scale
 bgColor   = [0.8 0.8 0.8];     % background
-cmapRB    = [linspace(0,1,256)' zeros(256,1) linspace(1,0,256)'];   % blue (sink) to red (source)
+dragFps   = 30;                % most pictures per second while dragging
 
 az0 = pi/4; el0 = pi/9;        % starting view (radians)
 nPix     = 260;                % picture resolution (pixels per side)
@@ -46,38 +47,27 @@ ax  = app.ax(1);
 app.fig.Color = bgColor;
 
 %% Optional math functions for plot computations
-divF = @(x,y,z) Diffx_f(F1,x,y,z) + Diffy_f(F2,x,y,z) + Diffz_f(F3,x,y,z);
+divF = @(x,y,z) div_f(F1, F2, F3, x, y, z);
 
 %% Precompute math for updates
-gv = linspace(-1, 1, N);
-[x, y, z] = ndgrid(gv);
-DIV = divF(x, y, z);
-r = sqrt(x.^2 + y.^2 + z.^2);
-DIV = DIV / max(abs(DIV(:)));           % normalize
-V = DIV;
-V(r > 1) = 0;
-Abase = (abs(V) .* max(1 - r, 0)).^gammaA;   % opacity before the overall scale
-
-% Interpolants for sampling along the rays
-Vint = griddedInterpolant({gv, gv, gv}, V,     'linear', 'nearest');
-Aint = griddedInterpolant({gv, gv, gv}, Abase, 'linear', 'nearest');
-vRange = [min(V(:)), max(V(:))];
-
-% Ray depths, front (camera side) to back
-tSteps = linspace(1, -1, N);
+% div F on the unit ball, scaled to [-1, 1]; color limits centered at 0
+vol = Volume_Render_Field(divF, 'N', N, 'Gamma', gammaA);
+vol.CLim = max(abs(vol.CLim)) * [-1 1];
+cmap = Pretty_Colormap('balance');       % blue (sink) to red (source)
+tLast = tic;                             % time of the last picture, to throttle dragging
 
 %% Make the initial plots
 hImg = image(ax, [-1.1 1.1], [-1.1 1.1], repmat(reshape(bgColor, 1, 1, 3), 2, 2));
 set(ax, 'YDir', 'normal')
 axis(ax, 'image', 'off')
 disableDefaultInteractivity(ax)
-colormap(ax, cmapRB);  clim(ax, vRange)
+colormap(ax, cmap);  clim(ax, vol.CLim)
 cb = colorbar(ax);
 cb.Label.Interpreter = 'latex';         % before String
 cb.Label.String = '$\nabla\cdot\mathbf{F}$ (scaled)';
 
 %% Plot elements are done - Make pretty
-title(ax, '$\nabla\cdot\mathbf{F}$ inside the unit ball, $\mathbf{F} = \langle x^2 - y,\ y^2 - z,\ z^2 - x \rangle$')
+title(ax, {['$\nabla\cdot\mathbf{F}$ inside the unit ball, $\mathbf{F} = ' FTex '$'], 'Drag in the image to rotate the view'})
 
 %% Build UI
 NumControls = 3;
@@ -115,6 +105,7 @@ render(nPix)
         elNew = min(max(sEl.Value - dragRate*d(2), -pi/2), pi/2);
         sAz.Value = azNew;
         sEl.Value = elNew;
+        if toc(tLast) < 1/dragFps, return, end   % throttle: skip pictures that come too fast
         render(nPixDrag)
     end
 
@@ -128,40 +119,11 @@ render(nPix)
 %% Main Draw update function.
 % Cast one ray per pixel and blend color and opacity front to back
     function render(np)
-        az = sAz.Value;  el = sEl.Value;
-        op = sOp.Value;
-
-        % Camera frame for view(az, el): c points toward the camera,
-        % u to the right on screen, w up on screen
-        c = [sin(az)*cos(el), -cos(az)*cos(el), sin(el)];
-        u = [cos(az), sin(az), 0];
-        w = cross(c, u);
-
-        % Only pixels over the ball pick up color
-        g = linspace(-1.1, 1.1, np);
-        [a, b] = meshgrid(g, g);
-        hit = a.^2 + b.^2 <= 1;
-        a = a(hit);  b = b(hit);
-
-        Cacc = zeros(numel(a), 3);               % accumulated color
-        Aacc = zeros(numel(a), 1);               % accumulated opacity
-        for t = tSteps
-            px = a*u(1) + b*w(1) + t*c(1);
-            py = a*u(2) + b*w(2) + t*c(2);
-            pz = a*u(3) + b*w(3) + t*c(3);
-            alpha = min(1, op * Aint(px, py, pz));
-            idx = round((Vint(px, py, pz) - vRange(1)) / diff(vRange) * 255) + 1;
-            idx = min(max(idx, 1), 256);
-            wgt = (1 - Aacc) .* alpha;
-            Cacc = Cacc + wgt .* cmapRB(idx, :);
-            Aacc = Aacc + wgt;
-            if all(Aacc > 0.99), break, end
-        end
-
-        img = repmat(reshape(bgColor, 1, 3), np*np, 1);
-        img(hit, :) = Cacc + (1 - Aacc) .* bgColor;
-        set(hImg, 'CData', reshape(img, np, np, 3))
+        img = Volume_Render(vol, sAz.Value, sEl.Value, np, [], ...
+            'Opacity', sOp.Value, 'Colormap', cmap, 'Background', bgColor);
+        set(hImg, 'CData', img)
         drawnow limitrate
+        tLast = tic;
     end
 
 end
