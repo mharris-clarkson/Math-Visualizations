@@ -20,22 +20,25 @@ close all
 
 %% User parameters for math objects
 y   = @(x,z) x.^2 + z.^2;
-top = 4;   % plane y = top
+top = 4;     % plane y = top
+res = 120;   % grid points per direction
+viewAngle = [125, 25];   % [azimuth, elevation] of the 3D view
 
-%% Paraboloid (r = sqrt(top) at the plane) and the disk cap at y = top
-[r, th] = meshgrid(linspace(0, sqrt(top), 60), linspace(0, 2*pi, 100));
-Xp = r.*cos(th);  Zp = r.*sin(th);  Yp = y(Xp, Zp);
-Xc = Xp;  Zc = Zp;  Yc = top*ones(size(Xc));
+%% ==== Below this we build the UI, compute math, and wire up controls ====
+run('setup.m')
+app = uiFigure('Region of Integration for a Triple Integral', 1);
+ax = app.ax(1);
+view(ax, viewAngle(1), viewAngle(2))
 
-%% Plot
-figure
-hold on
-hPar = surf(Xp, Yp, Zp, 'FaceColor', 'c', 'FaceAlpha', 0.8, 'EdgeColor', 'none', 'DisplayName', 'y = x^2 + z^2');
-hCap = surf(Xc, Yc, Zc, 'FaceColor', 'm', 'FaceAlpha', 0.6, 'EdgeColor', 'none', 'DisplayName', sprintf('y = %g', top));
-xlabel('x'); ylabel('y'); zlabel('z')
-set(gca, 'FontSize', 18)
-legend([hPar hCap], 'Location', 'northeast')
-view(125, 25)
-grid on
+% Paraboloid (radius sqrt(top) where it meets the plane) and the disk cap at y = top
+[r, th] = meshgrid(linspace(0, 1, res), linspace(0, 2*pi, res));
+Xp = sqrt(top)*r.*cos(th);  Zp = sqrt(top)*r.*sin(th);  Yp = y(Xp, Zp);
+Yc = top*ones(size(Xp));
+
+hPar = surf(ax, Xp, Yp, Zp, 'FaceColor', 'c', 'FaceAlpha', 0.8, 'EdgeColor', 'none', 'DisplayName', '$y = x^2 + z^2$');
+hCap = surf(ax, Xp, Yc, Zp, 'FaceColor', 'm', 'FaceAlpha', 0.6, 'EdgeColor', 'none', 'DisplayName', sprintf('$y = %g$', top));
+xlabel(ax, '$x$'); ylabel(ax, '$y$'); zlabel(ax, '$z$')
+legend(ax, [hPar hCap], 'Location', 'northeast')
+axis(ax, 'equal')
 
 end
