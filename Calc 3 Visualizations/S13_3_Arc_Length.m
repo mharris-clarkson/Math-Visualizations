@@ -89,7 +89,7 @@ xFine  = x(tFine); yFine = y(tFine); zFine = z(tFine);
 speed  = sqrt(Diff_f(x, tFine).^2 + Diff_f(y, tFine).^2 + Diff_f(z, tFine).^2);
 sExact = cumtrapz(tFine, speed);
 
-L_exact = arc_length(x, y, z, tlims);
+L_exact = sExact(end);   % total arc length from the cumulative integral
 
 % Arrows at equal arc length steps
 sArrow = linspace(0, sExact(end), nArrows + 2);
