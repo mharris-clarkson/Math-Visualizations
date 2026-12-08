@@ -67,12 +67,27 @@ app = uiFigure('Gradient Descent', 1);
         end
     end
 
-% Whole path: column k+1 is the point after k steps (zPath = f on the path)
-    function [P, zP] = compute_path()
-        P = zeros(2, nStepsMax + 1);
+% Whole path, computed once: column k+1 is the point after k steps (zP = f on
+% the path), G and S are the gradient and the next step at each point. The
+% path stops when a step would leave the domain: nMax is the number of steps
+% that stay inside (columns after nMax + 1 are NaN).
+    function [P, zP, G, S, nMax] = compute_path()
+        P = NaN(2, nStepsMax + 1);
+        G = P;
+        S = P;
         P(:, 1) = x0;
-        for k = 1:nStepsMax
-            P(:, k+1) = P(:, k) + step_from_grad(Grad_f(f, P(:, k)));
+        nMax = nStepsMax;
+        for k = 1:nStepsMax + 1
+            G(:, k) = Grad_f(f, P(:, k));
+            S(:, k) = step_from_grad(G(:, k));
+            if k > nStepsMax, break, end
+            Pnext = P(:, k) + S(:, k);
+            if Pnext(1) < xlims(1) || Pnext(1) > xlims(2) || ...
+                    Pnext(2) < ylims(1) || Pnext(2) > ylims(2)
+                nMax = k - 1;                 % this step would leave the domain
+                break
+            end
+            P(:, k+1) = Pnext;
         end
         zP = f(P(1, :), P(2, :));             % one vectorized call
     end
@@ -124,13 +139,13 @@ enableDefaultInteractivity(app.ax)
 tArrow   = linspace(1/15, 1, 15);             % sample points along the arrow (fraction of its length)
 arrowTilt = 0.3;                              % extra upward tilt (rise per unit run as drawn)
 zPerXY   = zSpan/(zBoxRatio*xyWidth);         % data z units per displayed x-y unit
-[Path, zPath] = compute_path();
+[Path, zPath, Grads, Steps, nMax] = compute_path();
 
 %% Build UI
 NumControls = 5;
 
 nSlider = app.addControl('slider', 'Steps $=$ ', 1, NumControls, @updatePlot, ...
-    'Default', 0, 'Min', 0, 'Max', nStepsMax, 'Number_format', '%d', 'colOrRow', 'row');
+    'Default', 0, 'Min', 0, 'Max', max(nMax, 1), 'Number_format', '%d', 'colOrRow', 'row');
 
 btnMode = app.addControl('button', '', 2, NumControls, ...
     @toggleMode, 'ColorChange', true, 'colOrRow', 'row', ...
@@ -182,8 +197,8 @@ redraw(0)
 
     % Recompute the path and go back to the start point
     function restart()
-        [Path, zPath] = compute_path();
-        app.UpdateUISlider(nSlider, 0);
+        [Path, zPath, Grads, Steps, nMax] = compute_path();
+        app.UpdateUISlider(nSlider, 0, 'Max', max(nMax, 1));
         redraw(0)
     end
 
@@ -193,11 +208,12 @@ redraw(0)
     end
 
     function redraw(nSteps)
+        nSteps = min(nSteps, nMax);               % the path ends at the domain edge
         idx   = 1:nSteps+1;
         xCurr = Path(:, nSteps + 1);
         zVal  = zPath(nSteps + 1);
-        grad  = Grad_f(f, xCurr);
-        step  = step_from_grad(grad);
+        grad  = Grads(:, nSteps + 1);             % precomputed along the path
+        step  = Steps(:, nSteps + 1);
 
         set(hTrail, 'XData', Path(1, idx), 'YData', Path(2, idx), ...
             'ZData', zPath(idx) + zLift);
