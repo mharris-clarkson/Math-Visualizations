@@ -34,15 +34,12 @@ grid(app.ax, 'on')
 L = max(rLims);
 plot3(app.ax, [-L, L], [0, 0], -0.01*[1, 1], 'Color', axisColor, 'LineWidth', 1)
 plot3(app.ax, [0, 0], [-L, L], -0.01*[1, 1], 'Color', axisColor, 'LineWidth', 1)
-TMP = [0,0;0,0];
-hRegion   = surf(app.ax, TMP, TMP, TMP, 'EdgeColor', 'none', 'FaceAlpha', 0.75, ...
-    'FaceColor', 'b');
+hRegion   = patch(app.ax, NaN, NaN, 'b', 'EdgeColor', 'none', 'FaceAlpha', 0.75);
 hInner    = plot(app.ax, NaN, NaN, 'k', 'LineWidth', 2);
 hOuter    = plot(app.ax, NaN, NaN, 'k', 'LineWidth', 2);
 hThetaMin = plot(app.ax, NaN, NaN, 'k', 'LineWidth', 2);
 hThetaMax = plot(app.ax, NaN, NaN, 'k', 'LineWidth', 2);
 % Same whole-number ticks on x and y
-axis(app.ax, 'tight')
 xlim(app.ax, L*[-1,1])
 ylim(app.ax, L*[-1,1])
 xticks(app.ax, -L:L)
@@ -69,12 +66,10 @@ app.ax.Position(2) = app.ax.Position(2) + 0.03;
     end
 %% Main Draw update function.
     function redraw(rmin, rmax, thetamin, thetamax)
+        % Outer arc out, inner arc back
         theta = linspace(thetamin, thetamax, res);
-        r     = [rmin, rmax];   
-        [TH, R] = meshgrid(theta, r);
-        X = R.*cos(TH);
-        Y = R.*sin(TH);
-        set(hRegion, 'XData', X, 'YData', Y, 'ZData', zeros(size(X)))
+        set(hRegion, 'XData', [rmax*cos(theta), rmin*cos(fliplr(theta))], ...
+                     'YData', [rmax*sin(theta), rmin*sin(fliplr(theta))])
         thline = linspace(thetamin, thetamax, 200);
         rline  = linspace(rmin, rmax, 200);
         set(hInner,    'XData', rmin*cos(thline), 'YData', rmin*sin(thline))
