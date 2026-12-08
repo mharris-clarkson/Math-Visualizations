@@ -112,7 +112,48 @@ btn_Normal_View = app.addControl('button', 'Normal View', 4, num_GUI,  @toggleNo
 
 updatePlot()
 
+%% Dragging: click/drag in the axes to move the point (sliders stay in sync)
+% Line: snap to the nearest sampled t. Plane: solve where the mouse ray hits the plane.
+tSamp   = linspace(sliderT.Min, sliderT.Max, 2001);   % sampled once
+lineSamp = r0 + v*tSamp;                              % 3 x N points r0 + t v
+set(app.ax(1).Children, 'HitTest', 'off', 'PickableParts', 'none')
+disableDefaultInteractivity(app.ax(1))
+app.ax(1).ButtonDownFcn = @startDrag;
+
 %% Functions for UI elements
+    function startDrag(~, ~)
+        doDrag();                                % a click alone moves the point
+        app.fig.WindowButtonMotionFcn = @doDrag;
+        app.fig.WindowButtonUpFcn     = @stopDrag;
+    end
+
+    function stopDrag(~, ~)
+        app.fig.WindowButtonMotionFcn = '';
+        app.fig.WindowButtonUpFcn     = '';
+    end
+
+    function doDrag(~, ~)
+        cp = app.ax(1).CurrentPoint;             % row 1 = front, row 2 = back
+        p0 = cp(1,:).';
+        d  = (cp(2,:) - cp(1,:)).';              % mouse ray direction
+        if strcmp(sliderS.Visible, 'on')
+            % plane: p0 + lambda d = r0 + t v + s u  ->  [v u -d][t;s;lambda] = p0 - r0
+            M = [v, u, -d];
+            if rcond(M) < 1e-12, return, end
+            x = M \ (p0 - r0);
+            tNew = x(1);  sNew = x(2);
+        else
+            % line: parameter whose point is closest to the mouse ray (vectorized)
+            w  = lineSamp - p0;
+            d2 = sum(w.^2, 1) - (d.'*w).^2 / (d.'*d);
+            [~, k] = min(d2);
+            tNew = tSamp(k);  sNew = sliderS.Value;
+        end
+        app.UpdateUISlider(sliderT, min(max(tNew, sliderT.Min), sliderT.Max));
+        app.UpdateUISlider(sliderS, min(max(sNew, sliderS.Min), sliderS.Max));
+        updatePlot()
+    end
+
     function swapPlaneLine(src,~)
         if src.Value
             set(Point_Label, 'String', '$\vec r(t,s) = \vec r_0 + t\vec{v} + s\vec{u}$');

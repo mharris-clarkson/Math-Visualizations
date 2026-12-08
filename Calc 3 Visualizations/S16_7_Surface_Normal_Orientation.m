@@ -46,7 +46,6 @@ ax  = app.ax(1);
 
 %% Make the initial plots
 orientation = 1;          % +1 upward normal, -1 downward normal
-dragging    = false;
 
 [X, Y] = meshgrid(linspace(xlims(1), xlims(2), res), ...
                   linspace(ylims(1), ylims(2), res));
@@ -56,9 +55,7 @@ Pretty_Color_Centered(ax, Z, 'colorbar', 'off');
 
 % Point (clickable: starts a drag)
 ptHandle = plot3(ax, x0, y0, f(x0,y0), 'ro', ...
-    'MarkerSize', 10, 'LineWidth', 2, 'MarkerFaceColor', 'r', ...
-    'ButtonDownFcn', @startDrag, ...
-    'PickableParts', 'all', 'HitTest', 'on');
+    'MarkerSize', 10, 'LineWidth', 2, 'MarkerFaceColor', 'r');
 
 n = computeNormal(x0, y0);
 normalHandle = quiver3(ax, x0, y0, f(x0,y0), ...
@@ -69,9 +66,6 @@ normalHandle = quiver3(ax, x0, y0, f(x0,y0), ...
 xlim(ax, xlims); ylim(ax, ylims)
 view(ax, -27, 63)
 
-%% Precompute math for updates
-tRay = linspace(0, 1, nRay).';   % parameter along the mouse ray
-
 %% Build UI
 NumControls = 3;
 sX = app.addControl('slider', '$x_0 = $', 1, NumControls, @moveFromSliders, ...
@@ -81,9 +75,8 @@ sY = app.addControl('slider', '$y_0 = $', 2, NumControls, @moveFromSliders, ...
 btnOrient = app.addControl('button', '', 3, NumControls, @toggleOrientation, ...
     'Toggle', ["Swap orientation", "Back to standard"], 'ColorChange', true);
 
-% Figure callbacks for dragging the point
-app.fig.WindowButtonUpFcn     = @stopDrag;
-app.fig.WindowButtonMotionFcn = @draggingFcn;
+% Click or drag on the surface to move the point (after all plots are made)
+Drag_Point_On_Surface(ax, f, xlims, ylims, @dragPoint, 'nRay', nRay);
 
 updatePlot()
 
@@ -103,46 +96,10 @@ updatePlot()
         updatePlot()
     end
 
-    function startDrag(~, ~)
-        dragging = true;
-    end
-
-    function stopDrag(~, ~)
-        dragging = false;
-    end
-
-    function draggingFcn(~, ~)
-        if ~dragging
-            return
-        end
-        [xNew, yNew, ok] = rayHitsSurface(ax.CurrentPoint);
-        if ~ok
-            return
-        end
-        x0 = xNew;
-        y0 = yNew;
-        sX.Value = x0;   % sliders follow the mouse
-        sY.Value = y0;
-        updatePlot()
-    end
-
-% First place the mouse ray crosses z = f(x,y)
-    function [xh, yh, ok] = rayHitsSurface(cp)
-        P = cp(1,:) + tRay .* (cp(2,:) - cp(1,:));
-        inside = P(:,1) >= xlims(1) & P(:,1) <= xlims(2) & ...
-                 P(:,2) >= ylims(1) & P(:,2) <= ylims(2);
-        gap = P(:,3) - f(P(:,1), P(:,2));
-        gap(~inside) = NaN;
-        k = find(sign(gap(1:end-1)) .* sign(gap(2:end)) <= 0, 1);
-        ok = ~isempty(k);
-        if ~ok
-            xh = []; yh = [];
-            return
-        end
-        s  = gap(k) / (gap(k) - gap(k+1));
-        if ~isfinite(s), s = 0; end
-        Ph = P(k,:) + s*(P(k+1,:) - P(k,:));
-        xh = Ph(1); yh = Ph(2);
+    function dragPoint(x, y)
+        sX.Value = x;   % sliders follow the mouse (labels update on Value change)
+        sY.Value = y;
+        moveFromSliders()
     end
 
 %% Main Draw update function.
@@ -164,7 +121,6 @@ updatePlot()
             'Color', col);
         title(ax, sprintf('%s unit normal at $(%.2f, %.2f, %.2f)$: $\\mathbf{n} = \\langle %.2f, %.2f, %.2f \\rangle$', ...
             name, x0, y0, z0, n(1), n(2), n(3)))
-        drawnow limitrate
     end
 
 end

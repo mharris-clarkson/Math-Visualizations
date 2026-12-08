@@ -5,8 +5,9 @@ function S14_4_function_and_differential()
 %    dz = f_x(x0,y0) dx + f_y(x0,y0) dy
 %
 %  against the actual change Delta z = f(x0+dx, y0+dy) - f(x0,y0).
-%  Click or drag on the surface to move the base point (red); two sliders
-%  set the step dx, dy (dashed black legs in the plane z = f(x0,y0)).
+%  The base point (red) is fixed; click or drag on the surface to move the
+%  end point (black), or use the two sliders, to set the step dx, dy (dashed
+%  black legs in the plane z = f(x0,y0)).
 %  Above the end of the step, the green segment is dz (the rise along the
 %  tangent plane) and the red segment is the error Delta z - dz (the rest
 %  of the rise, along the surface). Shrink dx and dy and the error
@@ -31,7 +32,6 @@ dy0  = 0.6;
 dMax = 1;     % dx, dy sliders run from -dMax to dMax
 
 surfLim = 2;          % surface drawn on [-surfLim, surfLim]^2
-dragLim = 1.2;        % base point stays in [-dragLim, dragLim]^2
 zLims   = [-2 10];    % fixed vertical range
 L       = 2.6;        % side length of the tangent plane patch
 nloc    = 2;          % plane grid
@@ -92,7 +92,11 @@ xlim(app.ax, surfLim*[-1 1]);  ylim(app.ax, surfLim*[-1 1]);  zlim(app.ax, zLims
 px = x0;  py = y0;   % current base point
 
 %% Build UI: drag the base point, sliders for dx and dy
-Drag_Point_On_Surface(app.ax, f, dragLim*[-1 1], dragLim*[-1 1], @movePoint);
+% The base point stays fixed; dragging moves the step end point p1 (kept
+% inside the slider ranges and the drawn surface)
+xDragLim = [max(px - dMax, -surfLim), min(px + dMax, surfLim)];
+yDragLim = [max(py - dMax, -surfLim), min(py + dMax, surfLim)];
+Drag_Point_On_Surface(app.ax, f, xDragLim, yDragLim, @movePoint);
 
 NumControls = 2;
 
@@ -106,7 +110,9 @@ updatePlot()
 
 %% Functions for UI elements
     function movePoint(x, y)
-        px = x;  py = y;
+        % Sliders follow the mouse (their labels update on Value change)
+        dxSlider.Value = min(max(x - px, -dMax), dMax);
+        dySlider.Value = min(max(y - py, -dMax), dMax);
         updatePlot()
     end
 
@@ -138,6 +144,6 @@ updatePlot()
 
         title(app.ax, {sprintf(['$dz = %.3f$ (tangent plane),   $\\Delta z = %.3f$ (surface),' ...
             '   error $= %.3f$'], dz, Deltaz, Deltaz - dz), ...
-            'Drag the red point; the sliders set $dx$ and $dy$'})
+            'Drag the black point (or use the sliders) to set $dx$ and $dy$'})
     end
 end

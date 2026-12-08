@@ -65,7 +65,45 @@ btnEdgeVec  = app.addControl('button', 'Show Edge Vectors', 5, NumControls, @upd
 btnEdgePara = app.addControl('button', 'Show Edge Parallelogram', 6, NumControls, @updatePlot, 'ColorChange', true);
 btnTanPara  = app.addControl('button', 'Show Tangent Parallelogram', 7, NumControls, @updatePlot, 'ColorChange', true);
 
+%% Mouse dragging in the (x,y) axes: black dot moves (x0,y0), red dot moves the
+% opposite corner (sets Delta x, Delta y). Sliders are kept in sync.
+corner1 = plot(ax1, x0+Dx, y0+Dy, 'o', 'MarkerSize', 9, 'MarkerFaceColor', 'r', 'MarkerEdgeColor', 'k');
+set(rect1, 'ButtonDownFcn', @(~,~) startDrag('base'))
+set(pt1,   'ButtonDownFcn', @(~,~) startDrag('base'))
+set(corner1, 'ButtonDownFcn', @(~,~) startDrag('corner'))
+set([edge1 edge2], 'PickableParts', 'none')
+dragMode = ''; grabOffset = [0 0];
 redraw(x0, y0, Dx, Dy)
+
+function startDrag(mode)
+    dragMode = mode;
+    cp = ax1.CurrentPoint(1,1:2);
+    if strcmp(mode, 'base')
+        grabOffset = [sx0.Value sy0.Value] - cp;   % keep grab spot under the mouse
+    else
+        grabOffset = [0 0];
+    end
+    app.fig.WindowButtonMotionFcn = @dragMove;
+    app.fig.WindowButtonUpFcn     = @stopDrag;
+end
+
+function dragMove(~, ~)
+    cp = ax1.CurrentPoint(1,1:2) + grabOffset;
+    if strcmp(dragMode, 'base')
+        app.UpdateUISlider(sx0, cp(1));      % clamps to slider range
+        app.UpdateUISlider(sy0, cp(2));
+    else
+        app.UpdateUISlider(sDx, cp(1) - sx0.Value);
+        app.UpdateUISlider(sDy, cp(2) - sy0.Value);
+    end
+    updatePlot()
+end
+
+function stopDrag(~, ~)
+    app.fig.WindowButtonMotionFcn = '';
+    app.fig.WindowButtonUpFcn     = '';
+    dragMode = '';
+end
 
 %% Callback
 function updatePlot(~, ~)
@@ -78,6 +116,7 @@ function redraw(x0, y0, Dx, Dy)
     % Ax1: rectangle, point, edge vectors
     set(rect1, 'XData', [x0 x0+Dx x0+Dx x0], 'YData', [y0 y0 y0+Dy y0+Dy])
     set(pt1, 'XData', x0, 'YData', y0)
+    set(corner1, 'XData', x0+Dx, 'YData', y0+Dy)
     set(edge1, 'XData', x0, 'YData', y0, 'UData', Dx, 'VData', 0)
     set(edge2, 'XData', x0, 'YData', y0, 'UData', 0, 'VData', Dy)
     set([edge1, edge2], 'Visible', onoff(logical(btnEdgeVec.Value)))

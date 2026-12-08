@@ -144,7 +144,16 @@ app.addControl('button', 'Snap: Local Max',    4, NumControls, @goToMax);
 app.addControl('button', 'Snap: Local Min',    5, NumControls, @goToMin);
 app.addControl('button', 'Snap: Saddle Point', 6, NumControls, @goToSaddle);
 
+% Click or drag on the surface to move the point (sliders follow)
+Drag_Point_On_Surface(app.ax, f, max_val*[-1 1], max_val*[-1 1], @dragPoint);
+
 %% Functions for UI elements
+    function dragPoint(x, y)
+        xSlider.Value = x;   % slider labels update on Value change
+        ySlider.Value = y;
+        updatePlot()
+    end
+
     function toggleApprox(~, ~)
         useParaboloid = logical(btnToggle.Value);
         updatePlot()

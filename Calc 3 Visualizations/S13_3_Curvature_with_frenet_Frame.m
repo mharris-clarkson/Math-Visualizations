@@ -67,8 +67,10 @@ L = 0.5; % plane half-size
 [uP, vP] = meshgrid(linspace(-L, L, 10));
 th = linspace(0, 2*pi, 100)';
 
+tFine = linspace(tlims(1), tlims(2), 600)';   % sampled curve, shared with the drag code
+rMat  = [];
+
     function plot_curve()
-        tFine = linspace(tlims(1), tlims(2), 600)';
         rMat  = get_curve(tFine);
         set(hCurve, 'XData', rMat(:,1), 'YData', rMat(:,2), 'ZData', rMat(:,3));
         tmax = tlims(2);
@@ -138,6 +140,34 @@ tSlider = app.addControl('slider', '$t = $', 1, NumControls, @updateSlider, ...
 
     function updateSlider(~, ~)
         update_frenet(tSlider.Value);
+    end
+
+% Dragging: click/drag in the axes snaps the point to the sampled t nearest the mouse ray
+set(app.ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
+disableDefaultInteractivity(app.ax)
+app.ax.ButtonDownFcn = @startDrag;
+
+    function startDrag(~, ~)
+        doDrag();                                % a click alone moves the point
+        app.fig.WindowButtonMotionFcn = @doDrag;
+        app.fig.WindowButtonUpFcn     = @stopDrag;
+    end
+
+    function stopDrag(~, ~)
+        app.fig.WindowButtonMotionFcn = '';
+        app.fig.WindowButtonUpFcn     = '';
+    end
+
+    function doDrag(~, ~)
+        cp = app.ax.CurrentPoint;                % row 1 = front, row 2 = back
+        p0 = cp(1,:);
+        d  = cp(2,:) - cp(1,:);                  % mouse ray direction
+        w  = rMat - p0;                          % N x 3, curve points relative to ray start
+        d2 = sum(w.^2, 2) - (w*d.').^2 / (d*d.');   % squared distance to the ray's line
+        [~, k] = min(d2);
+        t = min(max(tFine(k), tSlider.Min), tSlider.Max);
+        app.UpdateUISlider(tSlider, t);
+        update_frenet(t);
     end
 
 app.addControl('button', '', 2, NumControls, @toggleCurve, ...
