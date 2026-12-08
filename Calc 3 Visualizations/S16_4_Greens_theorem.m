@@ -37,12 +37,18 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-% Field F = (P, Q) and its curl dQ/dx - dP/dy.
-% If you change F also update curl, exact and the titles below.
+% Field F = (P, Q); its curl dQ/dx - dP/dy is computed numerically (curl2_f)
+% and the double integral of the curl over D is computed with integral2.
+% If you change F or D also update the boundary curve C below.
 P    = @(x,y) -y;
 Q    = @(x,y)  x.^2;
-curl = @(x,y)  2*x + 1;
-exact = pi;  % double integral of the curl over the unit disk
+curl = @(x,y) curl2_f(P, Q, x, y);
+
+% Region D (the unit disk): x in xRange, yBot(x) <= y <= yTop(x)
+xRange = [-1 1];
+yBot   = @(x) -sqrt(1 - x.^2);
+yTop   = @(x)  sqrt(1 - x.^2);
+exact  = integral2(curl, xRange(1), xRange(2), yBot, yTop);  % iint_D curl dA
 
 % Boundary curve C, counterclockwise for t in [0, tEnd]
 xC   = @(t) cos(t);
@@ -74,6 +80,7 @@ curlMap = '-balance';
 nCols      = 15;                   % arrows across the plot
 arrowFrac  = 0.9;                  % longest arrow / grid spacing on screen
 arrowReach = 1.4;                  % arrows drawn where x^2 + y^2 <= arrowReach
+arrowInset = 0.04;                 % arrows start this fraction of the window in
 fieldColor = [0.3 0.3 0.3];
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
@@ -135,12 +142,15 @@ xvec = linspace(lims(1), lims(2), 300);
 yvec = linspace(lims(1), lims(2), 300);
 [Xg, Yg] = meshgrid(xvec, yvec);
 Curl_grid = curl(Xg, Yg);
-imagesc(axC, xvec, yvec, Curl_grid);
+% Keep only the region D (same region as the exact integral)
+inD = Xg >= xRange(1) & Xg <= xRange(2) & Yg >= yBot(Xg) & Yg <= yTop(Xg);
+Curl_grid(~inD) = NaN;
+imagesc(axC, xvec, yvec, Curl_grid, 'AlphaData', inD);
 set(axC, 'YDir', 'normal');
 
 % Diverging map centred on zero
 colormap(axC, Pretty_Colormap(curlMap));
-clim(axC, max(abs(Curl_grid(:)))*[-1 1]);
+clim(axC, max(abs(Curl_grid(inD)))*[-1 1]);
 cb = colorbar(axC, 'Location', 'eastoutside');
 cb.Label.String = '$\mathrm{curl}\,\vec{F}$';
 cb.Label.Interpreter = 'latex';
@@ -168,6 +178,7 @@ end
 hDot   = plot(axM, NaN, NaN, 'o', 'MarkerSize', 8, ...
     'MarkerFaceColor', cDot, 'MarkerEdgeColor', 'k', 'LineWidth', 1.2);
 
+doubleStr = sprintf('Double integral $=%.4f$', exact);
 lastInf = []; % last n mode, so the labels change only when it changes
 
 %% ---- Right panel: boxes over arc length and the running total ----
@@ -203,7 +214,7 @@ xlabel(axR, 'Arc length $s$ along $C$')
 
 title(axC, 'Curl of $\vec{F}$', 'FontSize', 15)
 title(axR, {'Green''s Theorem: Line Integral $=$ Double Integral', ...
-    '$\int_C \vec{F}\cdot d\vec{r}=\int\int_D \mathrm{curl}\,\vec{F}\,dA=\pi$'}, 'FontSize', 15)
+    ['$\int_C \vec{F}\cdot d\vec{r}=\int\int_D \mathrm{curl}\,\vec{F}\,dA=', sprintf('%.4f', exact), '$']}, 'FontSize', 15)
 
 % Legend strings change with n
 leg = legend(axR, [hBoxLeg, hCum, hExact], {'', '', ''}, 'Location', 'southeast', 'FontSize', 13, 'AutoUpdate', 'off');
@@ -237,30 +248,13 @@ buildField();
 updatePlot()
 
 %% Functions for UI elements
-% Field arrows on a grid that is even on screen, scaled in pixels so they
-% point the way F does on screen and never touch
+% Field arrows on a grid that is even on screen (Field_Arrows_On_Screen),
+% only where x^2 + y^2 <= arrowReach; the grid range comes from lims
     function buildField()
-        delete(hField(isgraphics(hField)))
-        pos  = getpixelposition(axM);
-        ppuX = pos(3)/diff(xlim(axM));    % pixels per data unit in x
-        ppuY = pos(4)/diff(ylim(axM));    % pixels per data unit in y
-        if ~(ppuX > 0 && ppuY > 0)
-            return
-        end
-        xs = linspace(-1.3, 1.3, nCols);
-        hp = (xs(2) - xs(1))*ppuX;        % grid spacing in pixels
-        dy = hp/ppuY;                     % the same spacing on screen in y
-        ys = (ceil(-1.3/dy):floor(1.3/dy))*dy;
-        [xq, yq] = meshgrid(xs, ys);
-        inReach = xq.^2 + yq.^2 <= arrowReach;
-        xq = xq(inReach);
-        yq = yq(inReach);
-        u = P(xq, yq);
-        v = Q(xq, yq);
-        k = arrowFrac*hp/max(hypot(u, v)); % pixels per unit of F
-        hField = quiver(axM, xq, yq, k*u/ppuX, k*v/ppuY, 0, ...
-            'Color', fieldColor, 'LineWidth', 1.3, 'MaxHeadSize', 0.6, 'AutoScale', 'off');
-        uistack(hField, 'bottom')
+        gw = lims + arrowInset*diff(lims)*[1 -1];
+        hField = Field_Arrows_On_Screen(axM, P, Q, gw, gw, nCols, ...
+            'Handle', hField, 'ArrowFrac', arrowFrac, 'Color', fieldColor, ...
+            'Mask', @(x,y) x.^2 + y.^2 <= arrowReach);
     end
 
 %% Main Draw update function. All initial plot functions are updated below.
@@ -364,12 +358,12 @@ updatePlot()
         if isInf
             leg.String = {'Box: height $\vec{F}\cdot\vec{T}$, area $\vec{F}\cdot d\vec{r}$', ...
                           'Running total of the areas', ...
-                          'Double integral $=\pi$'};
+                          doubleStr};
             ylabel(axR, '$\vec{F}\cdot\vec{T}$')
         else
             leg.String = {'Box: area $\vec{F}(\vec{r}_k^*)\cdot\Delta\vec{r}_k$', ...
                           'Running total of the areas', ...
-                          'Double integral $=\pi$'};
+                          doubleStr};
             ylabel(axR, '$\vec{F}(\vec{r}_k^*)\cdot\Delta\vec{r}_k\,/\,\Delta s_k$')
         end
 
