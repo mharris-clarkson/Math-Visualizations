@@ -31,10 +31,27 @@ if isempty(ax), return, end
 
 %% Free part of the window: left of the column of controls, above the row
 region = [0 0 1 1];                    % [left bottom right top]
-ctrl = findobj(fig, 'Type', 'uicontrol');
+% Controls are uicontrols (sliders) plus the axes that draw LaTeX buttons
+% and slider labels (Tag 'uiFigureControl'); the real uicontrol behind a
+% LaTeX button has size zero, so the axes must be counted too.
+ctrl = [findobj(fig, 'Type', 'uicontrol'); ...
+        findobj(fig, 'Type', 'axes', 'Tag', 'uiFigureControl')];
+% When the figure only has a row (or only a column) of controls, trust that
+% instead of guessing from where each control sits
+ud = fig.UserData;
+hasRow = isstruct(ud) && isfield(ud, 'SubplotsMovedRow') && ud.SubplotsMovedRow;
+hasCol = isstruct(ud) && isfield(ud, 'SubplotsMovedCol') && ud.SubplotsMovedCol;
 for c = ctrl'
     oldUnits = c.Units;  c.Units = 'normalized';  p = c.Position;  c.Units = oldUnits;
-    if p(1) > 0.5                      % column on the right
+    if p(3) <= 0 || p(4) <= 0, continue, end     % hidden control
+    if hasRow && ~hasCol
+        isCol = false;
+    elseif hasCol && ~hasRow
+        isCol = true;
+    else
+        isCol = p(1) > 0.5;
+    end
+    if isCol                           % column on the right
         region(3) = min(region(3), p(1) - 0.01);
     elseif p(2) < 0.3                  % row along the bottom
         region(2) = max(region(2), p(2) + p(4) + 0.01);
