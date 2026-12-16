@@ -2,7 +2,7 @@ function S13_1_Plots_Curves_in_Space()
 %% Gallery of curves in 3D (complements Lecture 6 for MA 231). The
 %  Previous/Next buttons step through six examples: a helix with its unit
 %  tangent vector, two paraboloid-plane intersection curves (shown with
-%  both surfaces), a toroidal spiral, a trefoil knot and a 3D heart curve
+%  both surfaces), a toroidal spiral, a cinquefoil knot and a 3D heart curve
 %  (viewed at an angle that hides what it is to start).
 %
 %% Author Info
@@ -22,7 +22,7 @@ exampleNames = { ...
     'Paraboloid-Plane Intersection: Example 7', ...
     'Paraboloid-Plane Intersection: Example 8', ...
     'Toroidal Spiral: Example 9', ...
-    'Trefoil Knot: Example 10', ...
+    'Cinquefoil Knot: Example 10', ...
     '3D Heart Curve'};
 
 % Colors for the surfaces in Examples 7 and 8
@@ -93,37 +93,37 @@ app = uiFigure(exampleNames{exampleIdx}, 1);
                     'Plane: $z = 2 - y$', 'Intersection')
                 view(app.ax, 3)
 
-            case 3  % z^2 = 4y - x^2 meets y = x
-                % Paraboloid y = (x^2 + z^2)/4 and plane y = x
-                [x, z] = meshgrid(linspace(-3,5,150));
-                surf(app.ax, x, (x.^2 + z.^2)/4, z, ...
+            case 3  % 2z = x^2 + y^2 meets z = y
+                % Paraboloid z = (x^2 + y^2)/2 and plane z = y
+                [x, y] = meshgrid(linspace(-2,2,150), linspace(-1,2.5,150));
+                surf(app.ax, x, y, (x.^2 + y.^2)/2, ...
                     'FaceAlpha', 0.3, 'FaceColor', surfColor, 'EdgeColor', 'none')
 
-                [y, z] = meshgrid(linspace(-1,5,2), linspace(-3,3,2));
-                surf(app.ax, y, y, z, ...
+                surf(app.ax, x, y, y, ...
                     'FaceAlpha', 0.5, 'FaceColor', planeColor, 'EdgeColor', 'none')
 
-                % Intersection: points where (x^2 + z^2)/4 = x, with y = x
-                [xi, zi] = zeroContour(@(x, z) (x.^2 + z.^2)/4 - x, [-3 5], [-3 5]);
-                plot3(app.ax, xi, xi, zi, 'k', 'LineWidth', 2)
+                % Intersection: points where (x^2 + y^2)/2 = y, with z = y
+                [xi, yi] = zeroContour(@(x, y) (x.^2 + y.^2)/2 - y, [-2 2], [-1 2.5]);
+                plot3(app.ax, xi, yi, yi, 'k', 'LineWidth', 2)
 
-                legend(app.ax, 'Paraboloid: $z^2 = 4y - x^2$', ...
-                    'Plane: $y = x$', 'Intersection')
+                legend(app.ax, 'Paraboloid: $2z = x^2 + y^2$', ...
+                    'Plane: $z = y$', 'Intersection')
                 view(app.ax, 3)
 
             case 4  % Toroidal spiral
                 t = linspace(0, 2*pi, 2000);
-                plot3(app.ax, (4 + sin(10*t)).*cos(t), ...
-                              (4 + sin(10*t)).*sin(t), ...
-                              cos(10*t), 'r', 'LineWidth', 2)
+                plot3(app.ax, (3 + cos(8*t)).*cos(t), ...
+                              (3 + cos(8*t)).*sin(t), ...
+                              sin(8*t), 'r', 'LineWidth', 2)
                 view(app.ax, 45, 25)
 
-            case 5  % Trefoil knot (closes after t = 4*pi)
+            case 5  % Cinquefoil knot (closes after t = 4*pi)
                 t = linspace(0, 4*pi, 2000);
-                plot3(app.ax, (2 + cos(1.5*t)).*cos(t), ...
-                              (2 + cos(1.5*t)).*sin(t), ...
-                              sin(1.5*t), 'r', 'LineWidth', 2)
-                view(app.ax, 45, 25)
+                plot3(app.ax, (2 + cos(2.5*t)).*cos(t), ...
+                              (2 + cos(2.5*t)).*sin(t), ...
+                              sin(2.5*t), 'r', 'LineWidth', 2)
+                view(app.ax, 30, 60)   % high enough to see the five lobes
+                equalAxes = true;
 
             case 6  % 3D heart curve
                 t = linspace(0, 2*pi, 200);

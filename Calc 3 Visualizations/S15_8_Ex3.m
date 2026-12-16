@@ -1,10 +1,10 @@
 function S15_8_Ex3()
 %% Spherical Coordinates Example: Region Between a Cone and a Sphere
-% The region E lies above the cone z = r and inside the sphere
-% x^2 + y^2 + (z - 1/2)^2 = 1/4 (the upper sphere z = 1/2 + sqrt(1/4 - r^2)).
+% The region E lies above the cone z = sqrt(3) r and inside the sphere
+% x^2 + y^2 + (z - 1)^2 = 1 (the upper sphere z = 1 + sqrt(1 - r^2)).
 % In spherical coordinates it is
 %     0 <= theta <= 2*pi,   0 <= phi <= phiMax,   0 <= rho <= rhoMax(phi)
-% with phiMax = pi/4 (the cone) and rhoMax(phi) = cos(phi) (the sphere).
+% with phiMax = pi/6 (the cone) and rhoMax(phi) = 2cos(phi) (the sphere).
 % Both bounding surfaces are drawn from this parametrization. A point given
 % by spherical coordinates (rho, theta, phi) is controlled by sliders, with
 % guide lines showing rho (red segment), theta (arc in the xy-plane, with its
@@ -19,11 +19,11 @@ function S15_8_Ex3()
 close all
 
 %% User parameters for math objects
-rhoMax = @(phi) cos(phi);   % outer boundary: the sphere
-phiMax = pi/4;              % the cone
-rho_val = 0.5;  theta_val = 0;  phi_val = pi/6;   % initial point, inside E
+rhoMax = @(phi) 2*cos(phi); % outer boundary: the sphere
+phiMax = pi/6;              % the cone
+rho_val = 1;  theta_val = 0;  phi_val = pi/9;     % initial point, inside E
 
-rhoSliderMax = 1.25;        % slider ranges (a little past the region)
+rhoSliderMax = 2.5;         % slider ranges (a little past the region)
 phiSliderMax = pi/2;
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
@@ -84,7 +84,7 @@ function redraw(rho, theta, phi)
     [px, py, pz] = sph2cart3(rho, theta, phi);
     set(hRho,   'XData', [0 px], 'YData', [0 py], 'ZData', [0 pz])
     set(hPoint, 'XData', px,     'YData', py,     'ZData', pz)
-    set(tRho,   'Position', 0.5*[px py pz] + 0.06*[-1 1 0])
+    set(tRho,   'Position', 0.8*[px py pz] + 0.12*[-1 1 0])
 
     % theta: arc in the xy-plane, plus the projection and drop line
     a  = linspace(0, theta, 40);

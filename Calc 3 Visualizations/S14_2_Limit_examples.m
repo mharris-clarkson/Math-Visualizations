@@ -1,9 +1,9 @@
 function S14_2_Limit_examples()
 %% Path-dependent limits at (0,0): Ex 3, Ex 4 and Ex 5 in one figure.
 %  A button steps through the three examples
-%     Ex 3:  f(x,y) = (x^2 - y^2)/(x^2 + y^2)
-%     Ex 4:  f(x,y) = xy/(x^2 + y^2)
-%     Ex 5:  f(x,y) = x^2 y/(x^4 + y^2)
+%     Ex 3:  f(x,y) = (2x^2 - y^2)/(x^2 + 2y^2)
+%     Ex 4:  f(x,y) = xy/(x^2 + 4y^2)
+%     Ex 5:  f(x,y) = x^2 y/(x^4 + 3y^2)
 %  and a slider sets the slope m of the path toward the origin. The two
 %  ends of the slider stand for m -> -infinity and m -> +infinity: the path
 %  is drawn with a very steep slope (+/- mInf), so it hugs the y-axis.
@@ -21,12 +21,12 @@ close all
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
 mMax = 30;
-ex(1) = struct('name', 'Ex 3', 'f', @(x,y) (x.^2 - y.^2) ./ (x.^2 + y.^2), ...
-    'tex', '\frac{x^2-y^2}{x^2+y^2}', 'parabola', false);
-ex(2) = struct('name', 'Ex 4', 'f', @(x,y) (x.*y) ./ (x.^2 + y.^2), ...
-    'tex', '\frac{xy}{x^2+y^2}', 'parabola', false);
-ex(3) = struct('name', 'Ex 5', 'f', @(x,y) (x.^2 .* y) ./ (x.^4 + y.^2), ...
-    'tex', '\frac{x^2y}{x^4+y^2}', 'parabola', true);
+ex(1) = struct('name', 'Ex 3', 'f', @(x,y) (2*x.^2 - y.^2) ./ (x.^2 + 2*y.^2), ...
+    'tex', '\frac{2x^2-y^2}{x^2+2y^2}', 'parabola', false);
+ex(2) = struct('name', 'Ex 4', 'f', @(x,y) (x.*y) ./ (x.^2 + 4*y.^2), ...
+    'tex', '\frac{xy}{x^2+4y^2}', 'parabola', false);
+ex(3) = struct('name', 'Ex 5', 'f', @(x,y) (x.^2 .* y) ./ (x.^4 + 3*y.^2), ...
+    'tex', '\frac{x^2y}{x^4+3y^2}', 'parabola', true);
 xmin = -1; xmax = 1;
 ymin = -1; ymax = 1;
 nGrid     = 200;    % surface resolution

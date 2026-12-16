@@ -1,9 +1,9 @@
 function S16_8_Ex1_Cylinder_Plane()
-%% Stokes' theorem example: the curve C where the plane y + z = 2 cuts the
-%  cylinder x^2 + y^2 = 1, oriented counterclockwise seen from above, and
+%% Stokes' theorem example: the curve C where the plane x + z = 3 cuts the
+%  cylinder x^2 + y^2 = 4, oriented counterclockwise seen from above, and
 %  the piece S of the plane inside the cylinder (green), with upward normal.
-%  For F = <-y^2, x, z^2> the title shows both sides of Stokes' theorem,
-%      oint_C F . dr = iint_S curl F . dS   (= pi),
+%  For F = <-3y, x^2, z^3> the title shows both sides of Stokes' theorem,
+%      oint_C F . dr = iint_S curl F . dS   (= 12 pi),
 %  computed numerically. Black arrows on C show its orientation.
 %    Cylinder / Plane buttons - hide or show the reference surfaces
 %    F on C button            - the field F along the curve (blue)
@@ -19,19 +19,20 @@ close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
-F1 = @(x,y,z) -y.^2;           % vector field F = <F1, F2, F3>
-F2 = @(x,y,z)  x;
-F3 = @(x,y,z)  z.^2;
+F1 = @(x,y,z) -3*y;            % vector field F = <F1, F2, F3>
+F2 = @(x,y,z)  x.^2;
+F3 = @(x,y,z)  z.^3;
 
-zS = @(x,y) 2 - y;             % surface S: z = zS(x,y) over the unit disk
-rC = @(t) [cos(t(:)), sin(t(:)), 2 - sin(t(:))];   % boundary C, 0 <= t <= 2 pi
+Rc = 2;                        % cylinder radius
+zS = @(x,y) 3 - x;             % surface S: z = zS(x,y) over the disk r <= Rc
+rC = @(t) [Rc*cos(t(:)), Rc*sin(t(:)), 3 - Rc*cos(t(:))];   % boundary C, 0 <= t <= 2 pi
 
-zCyl     = [-1 3];             % height range of the cylinder drawn
-planeBox = 1.5;                % plane drawn over [-planeBox, planeBox]^2
+zCyl     = [0 6];              % height range of the cylinder drawn
+planeBox = 3;                  % plane drawn over [-planeBox, planeBox]^2
 nGrid    = 60;                 % grid points per side for the surfaces
 nTheta   = 121;                % points around the circle
 nArrowC  = 12;                 % arrows along C
-arrowLen = 0.4;                % length of the n and curl F arrows
+arrowLen = 0.8;                % length of the n and curl F arrows
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -55,23 +56,23 @@ lineInt = trapz(tq, sum([F1(P(:,1),P(:,2),P(:,3)), F2(P(:,1),P(:,2),P(:,3)), ...
         [k1, k2, k3] = curl_f(F1, F2, F3, x, y, z);
         val = (-k1.*Diffx_f(zS,x,y) - k2.*Diffy_f(zS,x,y) + k3) .* r;
     end
-surfInt = integral2(@curlDotN, 0, 1, 0, 2*pi, 'AbsTol', 1e-10);
+surfInt = integral2(@curlDotN, 0, Rc, 0, 2*pi, 'AbsTol', 1e-10);
 
 %% Make the initial plots
-% Cylinder x^2 + y^2 = 1
+% Cylinder x^2 + y^2 = Rc^2
 [Th, Zc] = meshgrid(linspace(0, 2*pi, nTheta), linspace(zCyl(1), zCyl(2), 2));
-hCyl = surf(ax, cos(Th), sin(Th), Zc, 'FaceColor', 'b', 'FaceAlpha', 0.15, 'EdgeColor', 'none');
+hCyl = surf(ax, Rc*cos(Th), Rc*sin(Th), Zc, 'FaceColor', 'b', 'FaceAlpha', 0.15, 'EdgeColor', 'none');
 
-% Plane y + z = 2 outside the cylinder, on a grid from the circle out to the square
+% Plane x + z = 3 outside the cylinder, on a grid from the circle out to the square
 thGrid = linspace(0, 2*pi, nTheta);
 [Rho, Th] = meshgrid(linspace(0, 1, 6), thGrid);
 edgeR = planeBox ./ max(abs(cos(Th)), abs(sin(Th)));   % distance to the square at angle Th
-Rp = (1 - Rho) + Rho .* edgeR;
+Rp = Rc*(1 - Rho) + Rho .* edgeR;
 Xp = Rp.*cos(Th);  Yp = Rp.*sin(Th);
 hPlane = surf(ax, Xp, Yp, zS(Xp, Yp), 'FaceColor', 'r', 'FaceAlpha', 0.4, 'EdgeColor', 'none');
 
 % Surface S: the plane inside the cylinder
-[R, Th] = meshgrid(linspace(0, 1, nGrid/2), thGrid);
+[R, Th] = meshgrid(linspace(0, Rc, nGrid/2), thGrid);
 Xs = R.*cos(Th);  Ys = R.*sin(Th);  Zs = zS(Xs, Ys);
 surf(ax, Xs, Ys, Zs, 'FaceColor', [0.2 0.8 0.2], 'FaceAlpha', 0.7, 'EdgeColor', 'none');
 
@@ -79,18 +80,18 @@ surf(ax, Xs, Ys, Zs, 'FaceColor', [0.2 0.8 0.2], 'FaceAlpha', 0.7, 'EdgeColor', 
 plot3(ax, P(:,1), P(:,2), P(:,3), 'k', 'LineWidth', 3);
 tA  = linspace(0, 2*pi, nArrowC+1).';  tA(end) = [];
 PA  = rC(tA);
-TA  = Diff_f(rC, tA);  TA = 0.3 * TA ./ vecnorm(TA, 2, 2);
+TA  = Diff_f(rC, tA);  TA = 0.3*Rc * TA ./ vecnorm(TA, 2, 2);
 quiver3(ax, PA(:,1), PA(:,2), PA(:,3), TA(:,1), TA(:,2), TA(:,3), 0, ...
     'k', 'LineWidth', 2, 'MaxHeadSize', 1);
 
 % F along C (hidden at start)
 FA = [F1(PA(:,1),PA(:,2),PA(:,3)), F2(PA(:,1),PA(:,2),PA(:,3)), F3(PA(:,1),PA(:,2),PA(:,3))];
-FA = 0.5 * FA / max(vecnorm(FA, 2, 2));
+FA = 0.5*Rc * FA / max(vecnorm(FA, 2, 2));
 hFC = quiver3(ax, PA(:,1), PA(:,2), PA(:,3), FA(:,1), FA(:,2), FA(:,3), 0, ...
     'b', 'LineWidth', 1.5, 'Visible', 'off');
 
 % curl F and unit normals on S (hidden at start)
-[Rq, Tq] = meshgrid([0 0.45 0.85], linspace(0, 2*pi, 9));
+[Rq, Tq] = meshgrid(Rc*[0 0.45 0.85], linspace(0, 2*pi, 9));
 Rq = Rq(:);  Tq = Tq(:);  keep = [true; Rq(2:end) > 0];
 xq = Rq(keep).*cos(Tq(keep));  yq = Rq(keep).*sin(Tq(keep));  zq = zS(xq, yq);
 [c1, c2, c3] = curl_f(F1, F2, F3, xq, yq, zq);
@@ -106,7 +107,7 @@ axis(ax, 'equal')
 view(ax, 135, 25)
 box(ax, 'on')
 camlight(ax); lighting(ax, 'gouraud')
-title(ax, {'$C$: $x^2 + y^2 = 1$ meets $y + z = 2$, $\quad$ $\mathbf{F} = \langle -y^2, x, z^2 \rangle$', ...
+title(ax, {'$C$: $x^2 + y^2 = 4$ meets $x + z = 3$, $\quad$ $\mathbf{F} = \langle -3y, x^2, z^3 \rangle$', ...
     sprintf('$\\oint_C \\mathbf{F}\\cdot d\\mathbf{r} = %.4f$, $\\quad$ $\\int\\!\\!\\int_S (\\nabla\\times\\mathbf{F})\\cdot d\\mathbf{S} = %.4f$', ...
         lineInt, surfInt)})
 
@@ -122,6 +123,9 @@ btnF     = app.addControl('button', '', 3, NumControls, @updatePlot, ...
 btnCurl  = app.addControl('button', '', 4, NumControls, @updatePlot, ...
     'Toggle', ["Show $\nabla\times\mathbf{F}$ on $S$", "Hide $\nabla\times\mathbf{F}$ on $S$"], ...
     'ColorChange', true);
+
+% Room above the plot for the two-line title
+ax.Position(4) = ax.Position(4) - 0.08;
 
 %% Main Draw update function.
     function updatePlot(~, ~)
