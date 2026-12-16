@@ -64,6 +64,7 @@ hPath = plot3(app.ax, NaN, NaN, NaN, 'Color', pathColor, 'LineWidth', 2);
 Pretty_Plot(app.ax)
 xlim(app.ax, [xmin xmax])
 ylim(app.ax, [ymin ymax])
+view(app.ax, 0, 90)
 
 %% Build UI
 NumControls = 4;
@@ -81,9 +82,9 @@ btnPath = app.addControl('button', '', 3, NumControls, @(~,~) updatePlot(), ...
     'colOrRow', 'row', 'Toggle', ["Path: $y = mx$", "Path: $y = mx^2$"], ...
     'ColorChange', true, 'Visible', 'off');
 
-% Opens in 3D, so the button first goes to the top view
+% Opens in the top view, so the button first goes to 3D
 btnView = app.addControl('button', '', 4, NumControls, @toggleView, ...
-    'colOrRow', 'row', 'Toggle', ["Top View", "3D View"]);
+    'colOrRow', 'row', 'Toggle', ["3D View", "Top View"]);
 
 % Room for the title's fraction
 app.ax.Position(4) = app.ax.Position(4) - 0.05;
@@ -93,9 +94,9 @@ updatePlot();
 %% Functions for UI elements
     function toggleView(~, ~)
         if logical(btnView.Value)
-            Animate_View(app.ax, 0, 90)
-        else
             Animate_View(app.ax, view3D(1), view3D(2))
+        else
+            Animate_View(app.ax, 0, 90)
         end
     end
 
