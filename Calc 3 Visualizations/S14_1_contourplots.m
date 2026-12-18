@@ -8,7 +8,6 @@ function S14_1_contourplots()
 % This function was written by Dr Matthew Harris an assistant professor at
 % Clarkson university for visually teaching MA 231: Calculus 3.
 %
-close all
 
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
