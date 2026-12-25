@@ -5,6 +5,8 @@ function S5_2_Reimann_Sum()
 %  The last slider step is the limit N -> infinity: the rectangles are
 %  replaced by the exact (green) area under the curve and the title shows
 %  its value, so students see the Riemann sums turn into the integral.
+%  The default f is increasing, so the left sum is always too small and the
+%  right sum is always too large, and both close in on the exact value.
 %
 %% Author Info
 %
@@ -14,10 +16,10 @@ function S5_2_Reimann_Sum()
 close all;
 
 %% ================== User parameters =====================
-f = @(x) (abs(x)<1) .* exp(-1./max(1-x.^2, eps));
-xlims = [-1.2,1.2];   % plotting window
-a = -1;               % integration limits (any a < b; independent of the window)
-b = 1;
+f = @(x) x.^2 + 1;    % increasing on [a, b], so left sum < integral < right sum
+xlims = [-0.2,2.2];   % plotting window
+a = 0;                % integration limits (any a < b; independent of the window)
+b = 2;
 
 color1    = [0 0 0.6];
 color2    = [0.6 0 0];
@@ -38,7 +40,8 @@ f_DAT = f(x);
 
 plot(app.ax, x, f_DAT, 'k','LineWidth',2)
 
-ylim(app.ax,[min(f_DAT(:))*1.1, max(f_DAT(:))*1.1]);
+% Always include y = 0, where the rectangles start
+ylim(app.ax, 1.1*[min([f_DAT, 0]), max([f_DAT, 0])]);
 xlim(app.ax,xlims);
 
 Pretty_Plot(app.ax);
