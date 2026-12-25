@@ -9,6 +9,7 @@ function S4_8_Newtons_Method()
 %  x0 = 0 the iterates for x^3 - 2x + 2 cycle between 0 and 1 forever, and
 %  for arctan x a start with |x0| > 1.39 throws the guesses farther out
 %  every step. Previous/Next switch functions.
+%  Drag the diamond along the x-axis to change the first guess x0.
 %
 %% Author Info
 %
@@ -65,6 +66,7 @@ hLast  = plot(ax, NaN, NaN, 'ko', 'MarkerFaceColor', 'y', 'MarkerSize', 11);
 hStart = plot(ax, NaN, NaN, 'ko', 'MarkerFaceColor', colG, 'MarkerSize', 9);
 
 E = exs(1);
+hDrag = [];       % the diamond, made below the slider
 rootR = NaN;      % true root of the current example (set in setExample)
 seqX0 = NaN;      % start the cached iterate sequence belongs to (NaN: recompute)
 xAll = [];  fAll = [];  slope = [];  convAll = false;  xl = E.xWin;
@@ -88,6 +90,17 @@ setExample(1);
 
 % Shrink the plots so every title and label fits in the window
 Fit_Axes_To_Titles(app);
+
+%% Draggable diamond on the first guess
+xlabel(ax, '$x$ \quad (drag the diamond to change $x_0$)')
+hDrag = Drag_Handles_On_Curves(ax, x0Slider, @() [round(20*x0Slider.Value)/20, 0], ...
+    @guessLine, @updatePlot);
+
+    % The x-axis, at the multiples of 0.05 that updatePlot uses
+    function [C, t] = guessLine(~)
+        t = (ceil(20*x0Slider.Min - 1e-9):floor(20*x0Slider.Max + 1e-9))'/20;
+        C = [t 0*t];
+    end
 
 %% Functions for UI elements
     % The window (xlim/ylim) of an example is fixed. When an example is
@@ -118,6 +131,7 @@ Fit_Axes_To_Titles(app);
         xs = linspace(xl(1), xl(2), 600);
         set(hF, 'XData', xs, 'YData', E.f(xs))
         xlim(ax, E.xWin);  ylim(ax, E.yWin)
+        view(ax, 2)                                    % tells the diamond the window has changed
 
         % Scan starts across the window (vectorized) and keep a good contiguous range
         g = unique([linspace(E.xWin(1), E.xWin(2), 400), E.x0]).';
@@ -217,7 +231,14 @@ Fit_Axes_To_Titles(app);
         end
 
         if convAll, verdict = 'Converging'; else, verdict = 'Diverging'; end
-        title(ax, {E.name, sprintf('$x_{%d} = %.5g$', n, xk(end)), verdict})
+        if isfinite(xk(end))
+            guess = sprintf('$x_{%d} = %.5g$', n, xk(end));
+        else                                           % f' = 0: the tangent never meets the x-axis
+            k = find(isfinite(xk), 1, 'last');         % (xk(k) is the guess x_{k-1})
+            guess = sprintf('no $x_{%d}$: the tangent at $x_{%d} = %.5g$ is (almost) horizontal', k, k-1, xk(k));
+        end
+        title(ax, {E.name, guess, verdict})
+        if ~isempty(hDrag), hDrag.update(), end
     end
 end
 

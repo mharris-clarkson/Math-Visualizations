@@ -14,6 +14,8 @@ function S15_2_Iterated_Integral_General_Region()
 % The red curtain is y = sqrt(x); the blue curtain is y = x^3.
 % The "Swap Order" button switches between  dx dy  and  dy dx.
 %
+% Drag the diamond on the plane to sweep it by hand (the slider follows).
+% Dragging anywhere else turns the view.
 %
 %% Author Info
 %
@@ -113,10 +115,35 @@ btnRed   = app.addControl('button', 'Show Purple Curve', 4, NumControls, @toggle
 btnGreen = app.addControl('button', 'Show Green Area', 5, NumControls, @toggleGreenArea, ...
 'ColorChange', true, 'colOrRow', 'row');
 
+%% Draggable diamond on the top edge of the plane (sticks near multiples of 10)
+hDrag = Drag_Handles_On_Curves(app.ax, xSlider, @diamondPoint, @diamondCurve, ...
+    @updatePlot, 'Snap', 10);
+
 %% Callbacks
 function updatePlot(~, ~)
     i = currentIndex();
     redraw(i)
+    hDrag.update()
+end
+
+function P = diamondPoint()
+    P = [mean(hPlane.XData), mean(hPlane.YData), zp(2)];
+    % Seen face on, the plane does not move on screen: put the diamond out
+    % of sight (more than about 10 degrees away it is back)
+    [az, el] = view(app.ax);
+    toCamera = [sind(az)*cosd(el), -cosd(az)*cosd(el)];
+    if xInner && abs(toCamera(1)) > 0.985
+        P(2) = 1e3;
+    elseif ~xInner && abs(toCamera(2)) > 0.985
+        P(1) = 1e3;
+    end
+end
+
+% The line the diamond moves on (in the inner variable) and its slider values
+function [C, t] = diamondCurve(~)
+    t = linspace(0, 100, 401)';
+    [xd, yd] = toXY(uStart + t/100*(uEnd - uStart), mean(vp) + 0*t);
+    C = [xd, yd, zp(2) + 0*t];
 end
 
 function swapOrder(~, ~)
@@ -124,6 +151,7 @@ function swapOrder(~, ~)
     [az, el] = view(app.ax);
     collapsed = max(abs([az, el] - sideView())) < 1e-6;
     setOrder(~xInner)
+    hDrag.update()
     if collapsed
         rotateToSideView()
     end
@@ -221,7 +249,7 @@ function updateTitle()
         orderStr = '$\int\!\!\int_R f\,dy\,dx$ (inner integral in $y$)';
     end
     title(app.ax, {['Iterated integral over a non-rectangular region: ' orderStr], ...
-        sprintf('Volume from the slices $\\approx %.4f$, exact $= %.4f$', ...
+        sprintf('Volume from the slices $\\approx %.4f$, exact $= %.4f$ (drag the diamond to sweep)', ...
         total, exactVolume)})
 end
 

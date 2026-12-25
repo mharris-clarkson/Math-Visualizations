@@ -6,6 +6,9 @@ function S15_1_Iterated_Integral_Definition()
 % curve is the full inner integral g(y) = int f(x,y) dx and the green area
 % under it is the outer integral int g(y) dy, i.e. the double integral.
 %
+% Drag the diamond on the plane to sweep it by hand (the slider follows).
+% Dragging anywhere else turns the view.
+%
 %% Author Info
 %
 % Ported/cleaned up by Claude from an original visualization written by
@@ -26,7 +29,7 @@ ylims = [-1, 1]; Ny = 25;
 NyHighRes = 500;   % resolution of the red curve / green area on the far wall
 NxHighRes = 1000;  % x samples used to integrate that curve
 
-titleIdea  = 'Iterated Integral Idea';
+titleIdea  = 'Iterated Integral Idea: drag the diamond to sweep the plane';
 titleGreen = 'Iterated integral is the green area';
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
@@ -87,10 +90,32 @@ btnRed   = app.addControl('button', 'Show Red Curve', 3, NumControls, @toggleRed
 btnGreen = app.addControl('button', 'Show Green Area', 4, NumControls, @toggleGreenArea, ...
 'ColorChange', true, 'colOrRow', 'row');
 
+%% Draggable diamond on the top edge of the plane (sticks near multiples of 0.25)
+axis(app.ax, 'manual')
+hDrag = Drag_Handles_On_Curves(app.ax, xSlider, @diamondPoint, @diamondCurve, ...
+    @updatePlot, 'Snap', 0.25);
+
 %% Callbacks
 function updatePlot(~, ~)
     i = round((xSlider.Value - xvec(1))/dx) + 1;
     redraw(min(max(i, 1), Nx))
+    hDrag.update()
+end
+
+function P = diamondPoint()
+    P = [hPlane.XData(1), mean(ylims), zPlaneMax];
+    % Seen face on, the plane does not move on screen: put the diamond out
+    % of sight (more than about 10 degrees away it is back)
+    [az, el] = view(app.ax);
+    if abs(sind(az)*cosd(el)) > 0.985
+        P(2) = 1e3;
+    end
+end
+
+% The line the diamond moves on and its slider values
+function [C, t] = diamondCurve(~)
+    t = linspace(xlims(1), xlims(2), 401)';
+    C = [t, mean(ylims) + 0*t, zPlaneMax + 0*t];
 end
 
 function redraw(i)

@@ -8,6 +8,7 @@ function S3_9_Related_Rates_Ladder()
 %  constant speed, but the top speeds up as it nears the floor. Right:
 %  dy/dt against x; it heads to -infinity as y -> 0. At x = 6 ft the top
 %  falls at 3/4 ft/s, Stewart's answer.
+%  Drag the diamond to pull the bottom of the ladder along the floor.
 %
 %% Author Info
 %
@@ -46,7 +47,7 @@ hVy   = quiver(axL, NaN, NaN, NaN, NaN, 0, 'Color', colY, 'LineWidth', 3, 'MaxHe
 hLabX = text(axL, NaN, NaN, '$x$', 'FontSize', 20, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top');
 hLabY = text(axL, NaN, NaN, '$y$ ', 'FontSize', 20, 'HorizontalAlignment', 'right');
 axis(axL, 'equal');  xlim(axL, [-1, Lad + 3]);  ylim(axL, [-1.5, Lad + 1])
-xlabel(axL, '');  ylabel(axL, '')
+xlabel(axL, 'Drag the diamond along the floor');  ylabel(axL, '')
 
 xs = linspace(xLims(1), xLims(2), 400);
 dydt = @(x) -x./sqrt(Lad^2 - x.^2)*dxdt;
@@ -63,10 +64,20 @@ NumControls = 1;
 xSlider = app.addControl('slider', 'Bottom of ladder $x = $', 1, NumControls, @updatePlot, ...
     'colOrRow', 'row', 'Default', x0, 'Min', xLims(1), 'Max', xLims(2), 'AddToEnd', ' ft');
 
+hDrag = [];             % the diamond, made below
 updatePlot();
 
 % Shrink the plots so every title and label fits in the window
 Fit_Axes_To_Titles(app);
+
+%% Draggable diamond on the bottom of the ladder
+hDrag = Drag_Handles_On_Curves(axL, xSlider, @() [xSlider.Value 0], ...
+    @floorLine, @updatePlot, 'Snap', 0.5);
+
+    function [C, t] = floorLine(~)
+        t = linspace(xLims(1), xLims(2), 1001)';
+        C = [t 0*t];
+    end
 
 %% Main Draw update function.
     function updatePlot(~, ~)
@@ -84,5 +95,6 @@ Fit_Axes_To_Titles(app);
 
         title(axL, {sprintf('$x = %.2f$, $y = \\sqrt{%g^2 - x^2} = %.2f$', x, Lad, y), ...
             sprintf('$\\frac{dx}{dt} = %g$ ft/s,  $\\frac{dy}{dt} = %.3f$ ft/s', dxdt, vy)})
+        if ~isempty(hDrag), hDrag.update(), end
     end
 end

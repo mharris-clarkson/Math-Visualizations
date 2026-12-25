@@ -10,6 +10,10 @@ function S2_4_Epsilon_Delta()
 %  shrink too. For the jump no delta works once epsilon is smaller than
 %  half the jump: the limit does not exist. Previous/Next switch examples.
 %
+%  Drag the diamonds on the edges of the bands: green ones up and down
+%  (epsilon), blue ones left and right (delta). Both edges of a band move
+%  together, because it is centered on L or on a.
+%
 %% Author Info
 %
 % Written by Claude for Dr Matthew Harris, assistant professor at
@@ -35,6 +39,9 @@ nS     = 4000;          % samples on each side when testing delta
 
 colOK  = [0.10 0.60 0.10];
 colBad = [0.85 0.15 0.15];
+colDel = [0.20 0.40 0.90];
+epsAt  = 1.1;           % the epsilon diamonds sit this far left and right of a
+delAt  = 1.35;          % the delta diamonds sit this far above and below L
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -46,14 +53,17 @@ ax  = app.ax(1);
 
 %% Make the initial plots
 hEpsBand = patch(ax, NaN, NaN, colOK, 'FaceAlpha', 0.15, 'EdgeColor', colOK, 'LineStyle', '--');
-hDelBand = patch(ax, NaN, NaN, [0.2 0.4 0.9], 'FaceAlpha', 0.12, 'EdgeColor', [0.2 0.4 0.9], 'LineStyle', '--');
+hDelBand = patch(ax, NaN, NaN, colDel, 'FaceAlpha', 0.12, 'EdgeColor', colDel, 'LineStyle', '--');
 hCurve   = plot(ax, NaN, NaN, '-', 'Color', [0.6 0.6 0.6], 'LineWidth', 2);
 hIn      = plot(ax, NaN, NaN, '-', 'Color', colOK,  'LineWidth', 4);
 hOut     = plot(ax, NaN, NaN, '-', 'Color', colBad, 'LineWidth', 4);
 hPt      = plot(ax, NaN, NaN, 'ko', 'MarkerFaceColor', 'w', 'MarkerSize', 10, 'LineWidth', 2);
 
 E = exs(1);
+hDrag = [];                            % the diamonds, made below the sliders
 d  = linspace(1e-6, halfW, nS);        % distances |x - a| tested
+
+xlabel(ax, '$x$ \quad (drag a diamond to change $\varepsilon$ or $\delta$)')
 
 %% Build UI
 NumControls = 5;
@@ -73,6 +83,38 @@ setExample(1);
 % Shrink the plots so every title and label fits in the window
 Fit_Axes_To_Titles(app);
 
+%% Draggable diamonds on the edges of the two bands
+% The two of a pair sit at opposite ends, so they never cover each other,
+% however thin the band gets.
+hDrag = Drag_Handles_On_Curves(ax, [epsSlider epsSlider delSlider delSlider], ...
+    @diamondPoints, @diamondCurve, @updatePlot, ...
+    'Colors', [colOK; colOK; colDel; colDel], 'Snap', [0.1 0.1 0.05 0.05]);
+
+    % Top and bottom edge (epsilon), right and left edge (delta)
+    function P = diamondPoints()
+        ep = epsSlider.Value;  dl = delSlider.Value;
+        P  = [E.a - epsAt, E.L + ep
+              E.a + epsAt, E.L - ep
+              E.a + dl,    E.L - delAt
+              E.a - dl,    E.L + delAt];
+    end
+
+    % The vertical (epsilon) or horizontal (delta) line diamond i moves on
+    function [C, t] = diamondCurve(i)
+        if i <= 2
+            t = linspace(epsSlider.Min, epsSlider.Max, 1001)';
+        else
+            t = linspace(delSlider.Min, delSlider.Max, 1001)';
+        end
+        one = ones(size(t));
+        switch i
+            case 1, C = [(E.a - epsAt)*one, E.L + t];
+            case 2, C = [(E.a + epsAt)*one, E.L - t];
+            case 3, C = [E.a + t, (E.L - delAt)*one];
+            case 4, C = [E.a - t, (E.L + delAt)*one];
+        end
+    end
+
 %% Functions for UI elements
     function setExample(k)
         E  = exs(k);
@@ -80,6 +122,7 @@ Fit_Axes_To_Titles(app);
         set(hCurve, 'XData', xs, 'YData', E.f(xs))
         set(hPt, 'XData', E.a, 'YData', E.L)
         xlim(ax, E.a + halfW*[-1 1]);  ylim(ax, E.L + [-1.6 1.6])
+        view(ax, 2)                        % tells the diamonds the window has changed
         updatePlot();
     end
 
@@ -92,7 +135,11 @@ Fit_Axes_To_Titles(app);
         elseif iBad == 1
             dBest = 0;                                 % fails even right next to a
         else
-            dBest = d(iBad - 1);
+            dBest = d(iBad - 1);  dBad = d(iBad);      % halve the gap in between
+            for i = 1:30
+                dm = (dBest + dBad)/2;
+                if any(abs(E.f(E.a + dm*[-1 1]) - E.L) >= ep), dBad = dm; else, dBest = dm; end
+            end
         end
     end
 
@@ -114,7 +161,8 @@ Fit_Axes_To_Titles(app);
         set(hDelBand, 'XData', E.a + dl*[-1 1 1 -1], 'YData', E.L + 1.6*[-1 -1 1 1])
 
         % Graph over 0 < |x - a| < delta, split into inside / outside the target
-        xd = [linspace(E.a - dl, E.a - 1e-9, 300), NaN, linspace(E.a + 1e-9, E.a + dl, 300)];
+        in = dl*(1 - 1e-9);                            % the ends themselves are not included
+        xd = [linspace(E.a - in, E.a - 1e-9, 300), NaN, linspace(E.a + 1e-9, E.a + in, 300)];
         yd = E.f(xd);
         inside = abs(yd - E.L) < ep;
         yIn = yd;  yIn(~inside) = NaN;
@@ -134,5 +182,6 @@ Fit_Axes_To_Titles(app);
             bestStr = 'NO $\delta$ works for this $\varepsilon$';
         end
         title(ax, {E.name, sprintf('$\\varepsilon = %.3f$:  %s;  %s', ep, verdict, bestStr)})
+        if ~isempty(hDrag), hDrag.update(), end
     end
 end
