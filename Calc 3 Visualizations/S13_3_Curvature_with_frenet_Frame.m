@@ -157,11 +157,31 @@ tSlider = app.addControl('slider', '$t = $', 1, NumControls, @updateSlider, ...
     end
 
 % Dragging: click/drag in the axes snaps the point to the sampled t nearest the mouse ray
-Drag_Point_On_Curve(app.ax, @() rMat, tFine, @moveToT, 'TLims', [tSlider.Min tSlider.Max]);
+Drag_Point_On_Curve(app.ax, @getCurvePts, tFine, @moveToT, ...
+    'TLims', [tSlider.Min tSlider.Max], 'DragEndFcn', @refreshLabel);
+tLabel = tic;   % time of the last slider label refresh
+
+    function P = getCurvePts()
+        P = rMat;   % current curve (@() rMat would keep the first one)
+    end
 
     function moveToT(t, ~, ~, ~)
-        app.UpdateUISlider(tSlider, t);
+        % Set the value directly (UpdateUISlider redraws in full, which is
+        % jerky). The label is slow, so refresh it at most 10 times a second.
+        tSlider.UserData.holdLabel = true;
+        tSlider.Value = t;
         update_frenet(t);
+        if toc(tLabel) > 0.1
+            refreshLabel(true)
+            tLabel = tic;
+        end
+        drawnow limitrate
+    end
+
+    function refreshLabel(hold)
+        if nargin < 1, hold = false; end         % called with no input on mouse release
+        tSlider.UserData.holdLabel = hold;
+        tSlider.UserData.updateLabel(true)
     end
 
 app.addControl('button', '', 2, NumControls, @toggleCurve, ...

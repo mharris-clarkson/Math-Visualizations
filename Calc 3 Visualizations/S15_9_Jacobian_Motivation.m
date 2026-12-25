@@ -88,29 +88,39 @@ disableDefaultInteractivity(ax2)
 dragMode = ''; grabOffset = [0 0];
 dragSliders = [sx0 sy0 sDx sDy];
 tSlow = tic;            % throttles the slow LaTeX titles / slider labels while dragging
-busy  = false;
+busy  = false;          % true while a mouse move is handled
+lastPixel  = [];        % mouse position the last move was drawn for
+releasePt  = [];        % ax1 position at the release ([] = still down)
+mouseMoved = false;     % the mouse was elsewhere at the release
 redraw(x0, y0, Dx, Dy, true)
 
 function startDrag(mode)
+    if busy, return, end
     dragMode = mode;
+    releasePt = [];
+    lastPixel = app.fig.CurrentPoint;
     cp = ax1.CurrentPoint(1,1:2);
     if strcmp(mode, 'base')
         grabOffset = [sx0.Value sy0.Value] - cp;   % keep grab spot under the mouse
     else
         grabOffset = [0 0];
     end
-    app.fig.Interruptible = 'off';       % extra motion events are dropped, not queued
-    app.fig.BusyAction    = 'cancel';
     for s = dragSliders, s.UserData.holdLabel = true; end
     app.fig.WindowButtonMotionFcn = @dragMove;
     app.fig.WindowButtonUpFcn     = @stopDrag;
 end
 
 function dragMove(~, ~)
-    if busy || isempty(dragMode), return, end
+    if busy || isempty(dragMode), return, end   % extra motion events are skipped
     busy = true;
     cleanup = onCleanup(@() releaseBusy());
-    cp = ax1.CurrentPoint(1,1:2) + grabOffset;
+    lastPixel = app.fig.CurrentPoint;
+    moveTo(ax1.CurrentPoint(1,1:2))
+    if ~isempty(releasePt), endDrag(), end      % released during this move
+end
+
+function moveTo(cp)
+    cp = cp + grabOffset;
     % Set the values directly (UpdateUISlider parks the slider and calls drawnow)
     if strcmp(dragMode, 'base')
         setSlider(sx0, cp(1));
@@ -144,6 +154,16 @@ end
 function stopDrag(~, ~)
     app.fig.WindowButtonMotionFcn = '';
     app.fig.WindowButtonUpFcn     = '';
+    releasePt  = ax1.CurrentPoint(1,1:2);
+    mouseMoved = ~isequal(app.fig.CurrentPoint, lastPixel);
+    if busy, return, end                 % dragMove ends the drag when it is done
+    busy = true;
+    cleanup = onCleanup(@() releaseBusy());
+    endDrag()
+end
+
+function endDrag()
+    if mouseMoved, moveTo(releasePt), end
     dragMode = '';
     for s = dragSliders, s.UserData.holdLabel = false; end
     refreshLabels()

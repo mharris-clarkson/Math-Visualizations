@@ -20,12 +20,12 @@ exampleIdx = 1; % Starting example (1-6)
 exampleNames = { ...
     'Helix: Example 5', ...
     'Paraboloid-Plane Intersection: Example 7', ...
-    'Paraboloid-Plane Intersection: Example 8', ...
-    'Toroidal Spiral: Example 9', ...
-    'Cinquefoil Knot: Example 10', ...
-    '3D Heart Curve'};
+    'Paraboloid-Plane Intersection: Practice Problem 1', ...
+    'Toroidal Spiral: Example 8', ...
+    'Cinquefoil Knot: Practice Problem 2', ...
+    '3D Heart Curve: Practice Problem 3'};
 
-% Colors for the surfaces in Examples 7 and 8
+% Colors for the surfaces in Example 7 and Practice Problem 1
 nCurve   = 1000;   % points along each curve
 nContour = 600;    % grid points per side for the intersection curves
 surfColor  = [0.2 0.6 0.9];   % paraboloid
@@ -78,19 +78,19 @@ app = uiFigure(exampleNames{exampleIdx}, 1);
                     'MaxHeadSize', 1, 'LineWidth', 2)
                 view(app.ax, 3)
 
-            case 2  % z = x^2 + y^2 meets z = 2 - y
-                [x, y] = meshgrid(linspace(-2,2,100), linspace(-3,2,100));
+            case 2  % z = x^2 + y^2 meets 2y + z = 3
+                [x, y] = meshgrid(linspace(-2.5,2.5,100), linspace(-3.5,1.5,100));
 
                 surf(app.ax, x, y, x.^2 + y.^2, ...
                     'FaceAlpha', 0.3, 'FaceColor', surfColor, 'EdgeColor', 'none')
-                surf(app.ax, x, y, 2 - y, ...
+                surf(app.ax, x, y, 3 - 2*y, ...
                     'FaceAlpha', 0.5, 'FaceColor', planeColor, 'EdgeColor', 'none')
-                % Intersection: points where x^2 + y^2 = 2 - y, with z = 2 - y
-                [xi, yi] = zeroContour(@(x, y) x.^2 + y.^2 - (2 - y), [-2 2], [-3 2]);
-                plot3(app.ax, xi, yi, 2 - yi, 'k', 'LineWidth', 2)
+                % Intersection: points where x^2 + y^2 = 3 - 2y, with z = 3 - 2y
+                [xi, yi] = zeroContour(@(x, y) x.^2 + y.^2 - (3 - 2*y), [-2.5 2.5], [-3.5 1.5]);
+                plot3(app.ax, xi, yi, 3 - 2*yi, 'k', 'LineWidth', 2)
 
                 legend(app.ax, 'Paraboloid: $z = x^2 + y^2$', ...
-                    'Plane: $z = 2 - y$', 'Intersection')
+                    'Plane: $2y + z = 3$', 'Intersection')
                 view(app.ax, 3)
 
             case 3  % 2z = x^2 + y^2 meets z = y

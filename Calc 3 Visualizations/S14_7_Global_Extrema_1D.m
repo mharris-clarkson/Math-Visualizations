@@ -10,8 +10,13 @@ function S14_7_Global_Extrema_1D()
 % change sign, so f keeps going down), the 1D cousin of a saddle point.
 %
 % Two views: f on [a, b] (top) and f' (bottom), where the first derivative
-% test can be read off from the sign of f'. Buttons jump between the
+% test can be read off from the sign of f'. Both curves are bold blue on
+% [a, b] and faint gray dashes outside it. Buttons jump between the
 % absolute max and min, or step through every candidate.
+%
+% Drag the purple diamonds to move the endpoints a and b. The absolute max
+% (or min, if that one is selected) then jumps between a critical point and
+% an endpoint, which is why the endpoints must be checked.
 %
 %% Author Info
 %
@@ -29,12 +34,13 @@ close all
 % Any f(x) written with elementwise operators (.*  ./  .^) works.
 f = @(x) x.^5/5 - x.^4 + 2*x.^3/3 + 2*x.^2 - 3*x;
 
-xWin   = [-1.8 4.0];   % window where f is drawn and critical points are searched
+xWin   = [-1.8 3.85];  % window where f is drawn and critical points are searched
 a      = -1.6;         % the closed interval [a, b]
 b      =  3.8;
-fpYMax = 6;            % the f' plot shows at most -fpYMax..fpYMax (Inf = never clip);
-                       % smaller derivatives get a tighter range (set below)
-fpPad  = 0.1;          % headroom above max |f'| in the f' plot
+minGap     = 0.2;      % the dragged endpoints keep at least this distance
+grabRadius = 0.06;     % how near a diamond a click grabs it (fraction of the plot)
+fpPad  = [0.06 0.04];  % room below and above f' in its plot (fraction of its range)
+fpShare = 0.55;        % share of the height given to the f' plot
 
 nS    = 2001;          % samples when searching for f' = 0
 nPlot = 600;           % plot resolution
@@ -42,7 +48,10 @@ tanHalf = 0.6;         % half length of the horizontal tangent drawn at a critic
 
 colCurve  = [0.00 0.45 0.74];   % f and f': blue
 colEnd    = [0.70 0.10 0.70];   % endpoints: purple
-colFaint  = [0.75 0.75 0.75];   % f outside [a, b]
+colFaint  = [0.75 0.75 0.75];   % f and f' outside [a, b]
+
+%% Load libraries (before the first helper, Diff_f, is used)
+run('setup.m')
 
 %% Automatically find every critical point of f in the window (once)
 [critX, critNote] = findCriticalPoints(f, xWin, nS);
@@ -51,47 +60,50 @@ colFaint  = [0.75 0.75 0.75];   % f outside [a, b]
 xp  = linspace(xWin(1), xWin(2), nPlot);
 fpl = f(xp);
 dpl = Diff_f(f, xp);
-inAB   = xp >= a & xp <= b;                 % y range from [a, b] only
-fRange = [min(fpl(inAB)), max(fpl(inAB))];
+fRange = [min(fpl), max(fpl)];              % whole window, so dragged endpoints stay in view
 padF   = 0.08*diff(fRange);
-fpYLim = (1 + fpPad)*min(max(abs(dpl)), fpYMax);   % f' plot range from the data
+dRange = [min([dpl 0]), max([dpl 0])];      % all of f' over the window, and the zero line
+fpYLim = dRange + diff(dRange)*fpPad.*[-1 1];
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
-run('setup.m')
 app = uiFigure('Absolute Extrema on a Closed Interval', 2, "col");   % f on top, f' below
 axF = app.ax(1);  axD = app.ax(2);
 
 %% View 1: f, faint over the whole window, bold on [a, b]
 plot(axF, xp, fpl, '--', 'Color', colFaint, 'LineWidth', 1.5);
 hF = plot(axF, NaN, NaN, '-', 'Color', colCurve, 'LineWidth', 4);
-xline(axF, [a b], ':', 'Color', colEnd, 'LineWidth', 2);
+hLineF = xline(axF, [a b], ':', 'Color', colEnd, 'LineWidth', 2);
 hCritF = plot(axF, NaN, NaN, 'ko', 'MarkerFaceColor', 'k', 'MarkerEdgeColor', 'w', ...
     'MarkerSize', 11, 'LineStyle', 'none');
 hEndPt = plot(axF, NaN, NaN, 'd', 'MarkerFaceColor', colEnd, 'MarkerEdgeColor', 'w', ...
-    'MarkerSize', 12, 'LineStyle', 'none');
+    'MarkerSize', 12, 'LineStyle', 'none');      % point 1 is x = a, point 2 is x = b
 xlim(axF, xWin);  ylim(axF, fRange + padF*[-1 1])
 ylabel(axF, '$f(x)$')
+xlabel(axF, '$x$ \quad (drag a purple diamond to move $a$ or $b$)')
 
-%% View 2: f' with the zero line
+%% View 2: f' with the zero line, faint over the whole window, bold on [a, b]
 yline(axD, 0, 'k-', 'LineWidth', 1);
-plot(axD, xp, dpl, '-', 'Color', colCurve, 'LineWidth', 3);
-xline(axD, [a b], ':', 'Color', colEnd, 'LineWidth', 2);
+plot(axD, xp, dpl, '--', 'Color', colFaint, 'LineWidth', 1.5);
+hD = plot(axD, NaN, NaN, '-', 'Color', colCurve, 'LineWidth', 4);
+hLineD = xline(axD, [a b], ':', 'Color', colEnd, 'LineWidth', 2);
 hCritD = plot(axD, NaN, NaN, 'ko', 'MarkerFaceColor', 'k', 'MarkerEdgeColor', 'w', ...
     'MarkerSize', 11, 'LineStyle', 'none');
-xlim(axD, xWin);  ylim(axD, fpYLim*[-1 1])
+xlim(axD, xWin);  ylim(axD, fpYLim)
 xlabel(axD, '$x$');  ylabel(axD, '$f''(x)$')
 title(axD, 'First derivative test: the sign of $f''(x)$')
 
 %% The selected candidate (created once, moved by selectCandidate)
-selOpts = {'p', 'MarkerFaceColor', 'r', 'MarkerEdgeColor', 'k', 'MarkerSize', 24, ...
+selOpts = {'p', 'MarkerFaceColor', 'r', 'MarkerEdgeColor', 'k', 'MarkerSize', 30, ...
     'LineWidth', 1.5, 'LineStyle', 'none'};
 hTan  = plot(axF, NaN, NaN, 'r--', 'LineWidth', 2);    % horizontal tangent at a critical point
 selF  = plot(axF, NaN, NaN, selOpts{:});
 selD  = plot(axD, NaN, NaN, selOpts{:});
 hSelD = xline(axD, xWin(1), 'r--', 'LineWidth', 1.5, 'Visible', 'off');
+uistack(hEndPt, 'top')                                 % keep the drag handles visible
 
 %% Candidates on [a, b] (filled in by setupCandidates)
 cx = []; cf = []; ctype = {}; cnote = {}; nC = 0; idx = 1;
+dragBusy = false;                                      % true while a mouse move is handled
 
 %% Build UI
 NumControls = 2;
@@ -100,23 +112,50 @@ btnMaxMin = app.addControl('button', 'Jump to Absolute Min', 1, NumControls, @ju
 app.addControl('button', 'Next Candidate (by value)', 2, NumControls, @nextCandidate, ...
     'colOrRow', 'row');
 
-% Split the room above the controls between the two plots (OuterPosition
-% includes the tick labels, so no manual inset arithmetic is needed)
+% Fit titles and labels above the buttons, then give the f' plot its share
+Fit_Axes_To_Titles(app)
 oF = axF.OuterPosition;
 oD = axD.OuterPosition;
-hHalf = (oF(2) + oF(4) - oD(2))/2;
-axD.OuterPosition = [oD(1), oD(2),         oD(3), hHalf];
-axF.OuterPosition = [oF(1), oD(2) + hHalf, oF(3), hHalf];
+hAll = oF(2) + oF(4) - oD(2);
+hLow = fpShare*hAll;
+axD.OuterPosition = [oD(1), oD(2),       oD(3), hLow];
+axF.OuterPosition = [oF(1), oD(2) + hLow, oF(3), hAll - hLow];
 
-setupCandidates()
+setupCandidates(false)
+
+%% Dragging: move the endpoints a and b (after all plots exist)
+Drag_Control_Points(axF, hEndPt, @moveEndpoint, 'GrabRadius', grabRadius, ...
+    'XLims', xWin, 'UpdatePoints', false)
 
 %% Callbacks
-% Draw the bold part of f on [a, b], find and rank the candidates, and
-% select the absolute max
-function setupCandidates()
+% Called on every mouse move while a diamond is dragged. Only the mouse's x
+% is used, so the diamond stays on the curve.
+function moveEndpoint(i, x, ~)
+    if dragBusy, return, end             % skip moves that arrive too fast
+    dragBusy = true;
+    cleanup  = onCleanup(@() setBusy(false));
+    if i == 1
+        a = min(x, b - minGap);
+    else
+        b = max(x, a + minGap);
+    end
+    setupCandidates(idx == 1)            % stay on the absolute min if it is selected
+end
+
+function setBusy(tf)
+    dragBusy = tf;
+end
+
+% Draw the bold parts of f and f' on [a, b], find and rank the candidates, and
+% select the absolute max (or the absolute min)
+function setupCandidates(selectMin)
     in  = xp >= a & xp <= b;
     xin = [a, xp(in), b];
     set(hF, 'XData', xin, 'YData', f(xin))
+    set(hD, 'XData', xin, 'YData', [Diff_f(f, a), dpl(in), Diff_f(f, b)])
+    ends = {a; b};
+    set(hLineF, {'Value'}, ends)
+    set(hLineD, {'Value'}, ends)
 
     % Candidates: critical points strictly inside (a, b), and the endpoints
     tol = 1e-9;
@@ -132,9 +171,9 @@ function setupCandidates()
     isCrit = strcmp(ctype, 'critical');
     set(hCritF, 'XData', cx(isCrit),  'YData', cf(isCrit))
     set(hCritD, 'XData', cx(isCrit),  'YData', zeros(1, nnz(isCrit)))
-    set(hEndPt, 'XData', cx(~isCrit), 'YData', cf(~isCrit))
+    set(hEndPt, 'XData', [a b], 'YData', f([a b]))
 
-    idx = nC;                            % start on the absolute max
+    if selectMin, idx = 1; else, idx = nC; end
     selectCandidate(idx)
 end
 
@@ -151,7 +190,7 @@ end
 %% Move the highlight to candidate k in both views and update the text
 function selectCandidate(k)
     set(selF, 'XData', cx(k), 'YData', cf(k))
-    set(selD, 'XData', cx(k), 'YData', min(max(Diff_f(f, cx(k)), -fpYLim), fpYLim))
+    set(selD, 'XData', cx(k), 'YData', Diff_f(f, cx(k)))
     set(hSelD, 'Value', cx(k), 'Visible', 'on')
 
     % Horizontal tangent line at a critical point
@@ -165,7 +204,8 @@ function selectCandidate(k)
     title(axF, {sprintf('\\textbf{%s}: $f = %.4f$ at $x = %.3f$', kind, cf(k), cx(k)), cnote{k}})
     app.fig.Name = sprintf('%s: f = %.4f at x = %.3f', kind, cf(k), cx(k));
 
-    if idx == nC, btnMaxMin.String = 'Jump to Absolute Min'; else, btnMaxMin.String = 'Jump to Absolute Max'; end
+    if idx == nC, btnStr = 'Jump to Absolute Min'; else, btnStr = 'Jump to Absolute Max'; end
+    if ~strcmp(btnMaxMin.String, btnStr), btnMaxMin.String = btnStr; end   % only when it changes
     drawnow limitrate
 end
 

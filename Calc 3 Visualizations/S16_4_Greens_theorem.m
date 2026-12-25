@@ -35,6 +35,9 @@ function S16_4_Greens_theorem()
 %
 close all
 
+%% Load libraries (before the first helper, curl2_f, is used)
+run('setup.m')
+
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
 % Field F = (P, Q); its curl dQ/dx - dP/dy is computed numerically (curl2_f)
@@ -64,7 +67,7 @@ nHeads  = 14;   % arrowheads drawn along the path when n -> infinity
 headLen = 0.26; % length of those arrows (data units)
 
 % Window shown in the two xy plots
-lims = [-1.35 1.35];
+lims = [-1.2 1.2];
 
 % Colors
 cPos   = [0   0   0.7];   % blue  -- positive F.dr term
@@ -84,8 +87,6 @@ arrowInset = 0.04;                 % arrows start this fraction of the window in
 fieldColor = [0.3 0.3 0.3];
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
-%% Load libraries
-run('setup.m')
 
 %% Build an applet that holds the figure, plots and all UI elements
 app = uiFigure('Green''s Theorem', 3);   % repositioned below
@@ -151,7 +152,7 @@ set(axC, 'YDir', 'normal');
 % Diverging map centred on zero
 colormap(axC, Pretty_Colormap(curlMap));
 clim(axC, max(abs(Curl_grid(inD)))*[-1 1]);
-cb = colorbar(axC, 'Location', 'eastoutside');
+cb = colorbar(axC, 'Location', 'southoutside'); % below, so the panels can be wider
 cb.Label.String = '$\mathrm{curl}\,\vec{F}$';
 cb.Label.Interpreter = 'latex';
 cb.Label.FontSize = 18;
@@ -201,8 +202,10 @@ Pretty_Plot(axM);
 Pretty_Plot(axR);
 grid(axC, 'off')
 
-xlim(axC, lims); ylim(axC, lims)
-xlim(axM, lims); ylim(axM, lims)
+% Same scale in x and y, so the unit circle is round
+whole = ceil(lims(1)):floor(lims(2)); % short tick labels leave more room
+set([axC axM], 'XLim', lims, 'YLim', lims, 'XTick', whole, 'YTick', whole, ...
+    'DataAspectRatio', [1 1 1])
 
 % Fixed arc length axis, with room below for the legend
 yHi = 1.3*max(exact, ftMax);
@@ -232,22 +235,28 @@ sSlider = app.addControl('slider', '$s = $', 2, NumControls, @updatePlot, ...
     'Default', L/pi, 'Min', 0, 'Max', L/pi, 'Number_format', '%.2f', ...
     'AddToEnd', '$\pi$', 'colOrRow', 'row');
 
-% Three equal panels, with room for the colorbar and labels between them
-panelW = 0.235;
-panelH = 0.62;
-panelB = 0.22;
-axM.Position = [0.045, panelB, panelW, panelH];
-axC.Position = [0.340, panelB, panelW, panelH];
-axR.Position = [0.730, panelB, panelW, panelH];
-
-% The field depends on the panel's pixel size, so redraw it on resize
-app.fig.SizeChangedFcn = @(~,~) buildField();
+% The square panels and the field depend on the window size, so redo both on resize
+app.fig.SizeChangedFcn = @(~,~) resizePanels();
 drawnow
-buildField();
+resizePanels();
 
 updatePlot()
 
 %% Functions for UI elements
+% Two square panels as large as the window allows and the graph beside them.
+% The tops line up; the colorbar goes below the middle panel.
+    function resizePanels()
+        figPos = getpixelposition(app.fig);
+        side   = min(0.278*figPos(3), 0.55*figPos(4)); % pixels
+        w   = side/figPos(3);
+        h   = side/figPos(4);
+        top = 0.87;
+        axM.Position = [0.330 - w, top - h, w, h];
+        axC.Position = [0.650 - w, top - h, w, h];
+        axR.Position = [0.713, top - h, 0.242, h];
+        buildField();
+    end
+
 % Field arrows on a grid that is even on screen (Field_Arrows_On_Screen),
 % only where x^2 + y^2 <= arrowReach; the grid range comes from lims
     function buildField()

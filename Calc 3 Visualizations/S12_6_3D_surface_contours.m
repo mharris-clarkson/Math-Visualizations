@@ -14,7 +14,8 @@ close all
 % Adjust these to modify selected math objects below.
 maxRadius  = 8;       % maximum sphere radius (sqrt of max level value)
 n0         = 1;       % initial level
-dx         = 0.1;     % grid spacing for the isosurface
+dx         = 0.32;    % grid spacing for the isosurfaces (smaller is smoother but starts slower)
+levels     = 1:maxRadius^2;  % level values on the slider (equally spaced)
 
 % The function whose level surfaces are drawn, and its LaTeX text. Both
 % the title and the figure name are built from fTeX.
@@ -37,10 +38,12 @@ title(app.ax, app.fig.Name)
 g = -maxRadius:dx:maxRadius;
 [X, Y, Z] = meshgrid(g, g, g);
 F = f(X, Y, Z);
+% Every level surface is computed once here, so moving the slider is fast
+S = arrayfun(@(level) isosurface(X, Y, Z, F, level), levels);
 
 %% Make the initial plots
-isoH = patch(app.ax,isosurface(X, Y, Z, F, n0));
-set(isoH, 'FaceColor', 'red', 'EdgeColor', 'none', 'FaceAlpha', 0.5);
+isoH = patch(app.ax, S(1));
+set(isoH, 'FaceColor', 'red', 'EdgeColor', 'none', 'FaceAlpha', 0.5, 'FaceLighting', 'gouraud');
 Pretty_Plot(app.ax)
 xlim(app.ax, [-maxRadius, maxRadius])
 ylim(app.ax, [-maxRadius, maxRadius])
@@ -50,15 +53,15 @@ zlim(app.ax, [-maxRadius, maxRadius])
 NumControls = 1;
 
 nSlider = app.addControl('slider', '$f = $', 1, NumControls, @updatePlot, ...
-    'Default', n0, 'Min', 1, 'Max', maxRadius^2, 'Step', 1);
+    'Default', n0, 'Min', levels(1), 'Max', levels(end), 'Step', levels(2) - levels(1));
 
 updatePlot();
 
 %% Main Draw update function.
     function updatePlot(~, ~)
-        n = nSlider.Value;
-        s = isosurface(X, Y, Z, F, n);
-        set(isoH, 'Vertices', s.vertices, 'Faces', s.faces);
+        n = app.getValue(nSlider);
+        [~, k] = min(abs(levels - n));
+        set(isoH, 'Vertices', S(k).vertices, 'Faces', S(k).faces);
         title(app.ax, sprintf('Isosurface of $f(x,y,z)=%s$,  $f = %g$ (radius $\\sqrt{f} = %.2f$)', fTeX, n, sqrt(n)))
         drawnow limitrate
     end

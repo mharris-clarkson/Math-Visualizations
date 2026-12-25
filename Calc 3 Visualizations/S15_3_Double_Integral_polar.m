@@ -23,6 +23,9 @@ f  = @(x,y) (r2(x,y)<1) .* f(x,y);
 N0 = 1; Nmax = 25;   % Cartesian: subdivisions per side; polar: radial bins (angular = 4x)
 nFace = 8;           % most points per polar wedge arc
 
+%% Load libraries (before the first helper, Region_Boundary_From_Curve, is used)
+run('setup.m')
+
 %% Region boundary: circle of radius R centered at (xc,yc), passing through the origin
 t = linspace(0, 2*pi, 400);
 [Xb, Yb, xlims, ylims] = Region_Boundary_From_Curve(R*cos(t) + xc, R*sin(t) + yc, ...
@@ -39,7 +42,6 @@ exactDisk = integral2(@(r,th) f(xc + r.*cos(th), yc + r.*sin(th)).*r, 0, R, 0, 2
     'AbsTol', 1e-12, 'RelTol', 1e-10);
 
 %% Run the shared engine
-run('setup.m')
 DoubleIntegralCurvyEngine('Riemann Approximation over Curvy Region', ...
     f, Xb, Yb, xlims, ylims, [150, 75], N0, Nmax, '$N = $', @buildCells, ...
     'ModeButton', ["Cartesian cells", "Polar cells"], ...

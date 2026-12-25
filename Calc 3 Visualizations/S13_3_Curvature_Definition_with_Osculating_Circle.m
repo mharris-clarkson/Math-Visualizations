@@ -19,7 +19,12 @@ kappaTol = 1e-6;   % below this the curve is straight: no osculating circle
 
 %% Build app
 app = uiFigure('Definition of Curvature ($\kappa$) in 2D',1);
-title(app.ax,app.fig.Name)
+% The heading is a text above the plot: rewriting a real title is slow enough
+% to make dragging lag
+title(app.ax, ' ')
+hHead = text(app.ax, 0.5, 1.01, '', 'Units', 'normalized', 'Interpreter', 'latex', ...
+    'FontSize', app.ax.FontSize*app.ax.TitleFontSizeMultiplier, ...
+    'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom');
 
 % Derivatives (replaced when the curve switches)
 r_prime  = @(t) Diff_f(r_fun,t);
@@ -62,6 +67,9 @@ app.addControl('button','Switch to Mr. Polar Face',2,NumControls,@updatePlot_swi
 %% Initial draw
 updatePlot_s();
 
+% Drag the point along the curve. The line is read each time, so either curve works
+Drag_Point_On_Curve(app.ax, hCurve, @curveParams, @dragPoint, 'DragEndFcn', @refreshLabel)
+
 %% ================= Functions =====================
 
 function [r0,T,N,kappa,R,C] = computeVectors_s(s_val)
@@ -97,7 +105,7 @@ function updatePlot_s(~,~)
     end
 
     % kappa is the signed 2D curvature; the title shows |dT/ds|
-    title(app.ax, sprintf('%s: $\\kappa = |d\\vec{T}/ds| = %.3f$', app.fig.Name, abs(kappa)));
+    hHead.String = sprintf('%s: $\\kappa = |d\\vec{T}/ds| = %.3f$', app.fig.Name, abs(kappa));
 end
 
 function updatePlot_switchCurve(src,~)
@@ -118,6 +126,23 @@ function updatePlot_switchCurve(src,~)
     app.UpdateUISlider(sSlider,0,'Max',sMax);
   
     updatePlot_s();
+end
+
+% s values of the samples of the curve now showing
+function s = curveParams()
+    s = s_samples;
+end
+
+% The mouse moves the slider. Its label is slow to draw, so it waits for the release
+function dragPoint(s_val,~,~,~)
+    sSlider.UserData.holdLabel = true;
+    sSlider.Value = min(max(s_val, sSlider.Min), sSlider.Max);
+    updatePlot_s();
+end
+
+function refreshLabel()
+    sSlider.UserData.holdLabel = false;
+    sSlider.UserData.updateLabel(true)
 end
 
 % Arc length s(t) on the samples t

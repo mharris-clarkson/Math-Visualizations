@@ -120,7 +120,13 @@ function updatePlot(~, ~)
 end
 
 function swapOrder(~, ~)
+    % If the view is collapsed, stay collapsed and turn to the new side
+    [az, el] = view(app.ax);
+    collapsed = max(abs([az, el] - sideView())) < 1e-6;
     setOrder(~xInner)
+    if collapsed
+        rotateToSideView()
+    end
 end
 
 % Rebuild everything that depends on the order of integration
@@ -232,7 +238,25 @@ function toggleGreenArea(~, ~)
 end
 
 function rotateToSideView(~, ~)
-    Animate_View(app.ax, 90, 0)
+    target = sideView();
+    Animate_View(app.ax, target(1), target(2))
+    if ~xInner
+        % Seen from y = -infinity the far wall is behind the surface. Bring
+        % the purple curve and green area to the near wall; seen edge on
+        % they do not move, and setOrder puts them back on the far wall.
+        hWall.YData(:)  = u(1);
+        hGreen.YData(:) = u(1);
+    end
+end
+
+% Camera [az, el] that looks along the inner variable, so the plane is seen
+% face on with the outer variable increasing to the right
+function azel = sideView()
+    if xInner
+        azel = [90, 0];     % look along x: y to the right
+    else
+        azel = [0, 0];      % look along y: x to the right
+    end
 end
 
 end

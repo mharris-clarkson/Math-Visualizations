@@ -42,6 +42,9 @@ colEdge   = [0.10 0.40 0.90];   % Edge A (y = 0):   blue
 colArc    = [0.10 0.65 0.30];   % Arc B (circle):   green
 colCorner = [0.70 0.10 0.70];   % corners:          purple
 
+%% Load libraries (before the first helper, Diffxx_f, is used)
+run('setup.m')
+
 %% Automatically find and rank every candidate point
 C = findCandidates(f, nStart, nS, xEdge, tArc);
 cx = [C.x];  cy = [C.y];  ctype = {C.type};  cnote = {C.note};
@@ -63,7 +66,6 @@ mk = {'o', 's', '^', 'd'};
 fc = {[0 0 0], colEdge, colArc, colCorner};
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
-run('setup.m')
 app = uiFigure('Absolute Extrema on the Half Disk', 2);
 ax2 = app.ax(1);  ax3 = app.ax(2);
 

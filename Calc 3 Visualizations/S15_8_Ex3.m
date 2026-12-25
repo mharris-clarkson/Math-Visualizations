@@ -10,6 +10,13 @@ function S15_8_Ex3()
 % guide lines showing rho (red segment), theta (arc in the xy-plane, with its
 % projection and drop line) and phi (arc down from the z-axis).
 %
+% The point has three coordinates but the mouse only two directions, so each
+% coordinate has its own diamond: drag the red one on the point along the
+% ray (rho), the green one around the circle (theta), the orange one along
+% the arc from the z-axis (phi). The dashed line shows that path while a
+% diamond is held. Dragging anywhere else turns the view, the scroll wheel
+% zooms.
+%
 %% Author Info
 %
 % Ported/cleaned up by Claude from an original visualization written by
@@ -25,6 +32,11 @@ rho_val = 1;  theta_val = 0;  phi_val = pi/9;     % initial point, inside E
 
 rhoSliderMax = 2.5;         % slider ranges (a little past the region)
 phiSliderMax = pi/2;
+rThetaMin = 0.25;           % smallest radius of the theta and phi arcs, so that
+rPhiMin   = 0.35;           % their diamonds stay apart when the point is near the origin
+rhoColor   = [1 0.1 0.1];
+thetaColor = [0 0.6 0];
+phiColor   = [0.85 0.4 0];
 
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
@@ -72,11 +84,52 @@ s_rho   = app.addControl('slider', '$\rho = $',   1, nC, @updatePlot, 'Default',
 s_theta = app.addControl('slider', '$\theta = $', 2, nC, @updatePlot, 'Default', theta_val, 'Min', 0, 'Max', 2*pi,         'Number_format', 'pi');
 s_phi   = app.addControl('slider', '$\phi = $',   3, nC, @updatePlot, 'Default', phi_val,   'Min', 0, 'Max', phiSliderMax, 'Number_format', 'pi');
 
+%% Draggable diamonds, one per coordinate (made here, moved by redraw)
+title(ax, 'Drag a diamond to change one coordinate')
+hDrag = Drag_Handles_On_Curves(ax, [s_rho s_phi s_theta], ...
+    @diamondPoints, @diamondCurve, @updatePlot, ...
+    'Colors', [rhoColor; phiColor; thetaColor], 'Snap', [0.5 pi/12 pi/12]);
+
 redraw(rho_val, theta_val, phi_val)
 
 %% Callback
 function updatePlot(~, ~)
     redraw(s_rho.Value, s_theta.Value, s_phi.Value)
+end
+
+%% Diamonds: rho on the point, phi and theta on the ends of their arcs
+function P = diamondPoints()
+    P = zeros(3);
+    for i = 1:3
+        [C, t] = diamondCurve(i);
+        val = [s_rho.Value, s_phi.Value, s_theta.Value];
+        P(i,:) = interp1(t, C, val(i));
+    end
+end
+
+% The ray (rho), arc (phi) or circle (theta) diamond i moves on
+function [C, t] = diamondCurve(i)
+    rho = s_rho.Value;  theta = s_theta.Value;  phi = s_phi.Value;
+    switch i
+        case 1
+            t = linspace(0, rhoSliderMax, 251)';
+            C = t*[sin(phi)*cos(theta), sin(phi)*sin(theta), cos(phi)];
+        case 2
+            t = linspace(0, phiSliderMax, 91)';
+            C = phiArcRadius(rho)*[sin(t)*[cos(theta), sin(theta)], cos(t)];
+        case 3
+            t = linspace(0, 2*pi, 361)';
+            C = thetaArcRadius(rho, phi)*[cos(t), sin(t), 0*t];
+    end
+end
+
+% Radii of the drawn arcs
+function r = thetaArcRadius(rho, phi)
+    r = max(0.5*rho*sin(phi), rThetaMin);
+end
+
+function r = phiArcRadius(rho)
+    r = max(0.4*rho, rPhiMin);
 end
 
 %% Main Draw update function.
@@ -88,7 +141,7 @@ function redraw(rho, theta, phi)
 
     % theta: arc in the xy-plane, plus the projection and drop line
     a  = linspace(0, theta, 40);
-    rt = 0.5*rho*sin(phi);
+    rt = thetaArcRadius(rho, phi);
     set(hTheta, 'XData', rt*cos(a), 'YData', rt*sin(a), 'ZData', zeros(size(a)))
     set(hProj,  'XData', [0 px], 'YData', [0 py], 'ZData', [0 0])
     set(hDrop,  'XData', [px px], 'YData', [py py], 'ZData', [0 pz])
@@ -96,11 +149,12 @@ function redraw(rho, theta, phi)
 
     % phi: arc from the z-axis down to the point, in the vertical plane at theta
     b  = linspace(0, phi, 40);
-    rp = 0.4*rho;
+    rp = phiArcRadius(rho);
     [ax_, ay_, az_] = sph2cart3(rp*ones(size(b)), theta*ones(size(b)), b);
     set(hPhi, 'XData', ax_, 'YData', ay_, 'ZData', az_)
     [lx, ly, lz] = sph2cart3(1.3*rp, theta, phi/2);
     set(tPhi, 'Position', [lx ly lz])
+    hDrag.update()
 end
 
 end

@@ -7,6 +7,10 @@ function S15_3_Polar_Coordinates()
 % so no seam is drawn across the disk/annulus. Light x and y axis lines and
 % the grid sit underneath the region for reference.
 %
+% Drag the diamonds on the ends of the region to change its bounds too: red
+% ones move along a ray (r), green ones around a circle (theta). The dashed
+% line shows that path while a diamond is held.
+%
 %% Author Info
 %
 % Ported/cleaned up by Claude from an original visualization written by
@@ -22,6 +26,8 @@ rLims     = [0, 5];
 thetaLims = [0, 2*pi];
 res = 120;   % angular resolution of the filled region
 axisColor = [0.6, 0.6, 0.6];   % light grey for the x and y axes
+rColor     = [1, 0.1, 0.1];    % diamonds on r_min and r_max
+thetaColor = [0, 0.6, 0];      % diamonds on theta_min and theta_max
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
 app = uiFigure('Polar Coordinates Region', 1);
@@ -44,6 +50,7 @@ xlim(app.ax, L*[-1,1])
 ylim(app.ax, L*[-1,1])
 xticks(app.ax, -L:L)
 yticks(app.ax, -L:L)
+hDrag = [];                     % the diamonds, made below the sliders
 redraw(rmin0, rmax0, thetamin0, thetamax0)
 %% Build UI
 NumControls = 4;
@@ -60,6 +67,31 @@ app.linkMinMax(sRmin, sRmax);
 app.linkMinMax(sThMin, sThMax);
 % Room for the x label
 app.ax.Position(2) = app.ax.Position(2) + 0.03;
+%% Draggable diamonds on the ends of the region
+xlabel(app.ax, '$x$ \quad (drag the diamonds to change the region)')
+hDrag = Drag_Handles_On_Curves(app.ax, [sRmax, sRmin, sThMax, sThMin], ...
+    @diamondPoints, @diamondCurve, @updatePlot, ...
+    'Colors', [rColor; rColor; thetaColor; thetaColor], 'Snap', [0.5, 0.5, pi/12, pi/12]);
+    % Middle of the outer arc, inner arc, theta_max edge and theta_min edge
+    function P = diamondPoints()
+        rMid  = (sRmin.Value + sRmax.Value)/2;
+        thMid = (sThMin.Value + sThMax.Value)/2;
+        P = [sRmax.Value*[cos(thMid), sin(thMid)]
+             sRmin.Value*[cos(thMid), sin(thMid)]
+             rMid*[cos(sThMax.Value), sin(sThMax.Value)]
+             rMid*[cos(sThMin.Value), sin(sThMin.Value)]];
+    end
+    % The ray (r) or circle (theta) that diamond i moves on
+    function [C, t] = diamondCurve(i)
+        if i <= 2
+            t = linspace(rLims(1), rLims(2), 501)';
+            thMid = (sThMin.Value + sThMax.Value)/2;
+            C = t*[cos(thMid), sin(thMid)];
+        else
+            t = linspace(thetaLims(1), thetaLims(2), 361)';
+            C = (sRmin.Value + sRmax.Value)/2*[cos(t), sin(t)];
+        end
+    end
 %% Callback
     function updatePlot(~, ~)
         redraw(sRmin.Value, sRmax.Value, sThMin.Value, sThMax.Value)
@@ -79,5 +111,6 @@ app.ax.Position(2) = app.ax.Position(2) + 0.03;
         % Full circle: hide the radial edges so no seam is drawn
         fullCircle = (thetamax - thetamin) >= 2*pi - 1e-9;
         set([hThetaMin, hThetaMax], 'Visible', onoff(~fullCircle))
+        if ~isempty(hDrag), hDrag.update(), end
     end
 end

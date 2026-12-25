@@ -5,6 +5,7 @@ function S13_2_Calc_1_derivative()
 %
 % This function was written by Dr Matthew Harris an assistant professor at
 % Clarkson university for visually teaching MA 231: Calculus 3.
+% Drag the point at x_0 + dx along the curve: into x_0 is the limit dx -> 0.
 close all;
 
 %% User parameters for math objects. 
@@ -19,6 +20,7 @@ Sec_Line_Scale = 1; % half-length of the secant line
 t_Plot_range = [-1, 1];
 Min_dt = 1e-8;      % dx below this counts as 0
 snapTol = 10*Min_dt;  % a slider value this small snaps to the limit dx -> 0 (as in S13_2_vector_derivative)
+dragSnap = 0.01;      % dragging this close to x_0 snaps to the limit dx -> 0
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates and update ================
 %% Load libraries
@@ -92,7 +94,31 @@ app.addControl('button', 'Change Sign of $\Delta x$', 2, NumControls,  @updatePl
 
 updatePlot()
 
+% Drag the second point along the curve
+tDrag = t0 + linspace(-dt0, dt0, 1001);
+Drag_Point_On_Curve(app.ax, r(tDrag).', tDrag, @dragPoint, 'DragEndFcn', @refreshLabel)
+
 %% Functions for UI elements
+% The mouse sets dx. Passing through x_0 changes the slider to the other sign
+    function dragPoint(t,~,~,~)
+        dt = max(min(t - t0, dt0), -dt0);
+        if abs(dt) < dragSnap       % on x_0: the limit, from the side we came from
+            dt = sign(dtSlider.Max)*Min_dt;
+        end
+        dtSlider.UserData.holdLabel = true;   % the label is slow: redraw on release
+        if dt > 0
+            set(dtSlider, 'Min', Min_dt, 'Max', dt0, 'Value', dt)
+        else
+            set(dtSlider, 'Min', -dt0, 'Max', -Min_dt, 'Value', dt)
+        end
+        updatePlot()
+    end
+
+    function refreshLabel()
+        dtSlider.UserData.holdLabel = false;
+        dtSlider.UserData.updateLabel(true)
+    end
+
 % Snap tiny dx to the end of the slider (the limit dx -> 0)
     function updatePlot_dt(~,~)
         if abs(dtSlider.Value) < snapTol

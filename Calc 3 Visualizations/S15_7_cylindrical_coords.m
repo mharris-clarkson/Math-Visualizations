@@ -5,6 +5,11 @@ function S15_7_cylindrical_coords()
 % with sliders for each bound. The surfaces are see-through so the inside
 % of the region stays visible.
 %
+% Drag the diamonds on the ends of the region to change its bounds too: red
+% ones move along a ray (r), green ones around a circle (theta), blue ones
+% up and down (z). The dashed line shows that path while a diamond is held.
+% Dragging anywhere else turns the view, the scroll wheel zooms.
+%
 %% Author Info
 %
 % Ported/cleaned up by Claude from an original visualization written by
@@ -17,12 +22,15 @@ thetamin = 0;  thetamax = pi/2;
 zmin = 0;  zmax = 2;
 nr = 40; nt = 60; nz = 40;   % grid points per direction
 opacity = 0.7;               % opacity of the surfaces 
+rColor     = [1 0.1 0.1];    % diamonds on r_min and r_max
+thetaColor = [0 0.6 0];      % diamonds on theta_min and theta_max
+zColor     = [0.1 0.3 1];    % diamonds on z_min and z_max
 %% ==== Below this we build the UI, compute math, and wire up controls ====
 run('setup.m')
 app = uiFigure('Cylindrical Coordinates', 1);
 ax = app.ax(1);
 Pretty_Plot(ax)
-title(ax,'Cylindrical Coordinates')
+title(ax,'Cylindrical Coordinates (drag the diamonds)')
 axis(ax, 'equal')
 view(ax, 3)
 colormap(ax, parula)
@@ -32,6 +40,7 @@ mk = @() surf(ax, NaN(2), NaN(2), NaN(2), NaN(2), 'EdgeColor', 'none', ...
 hBot = mk(); hTop = mk(); hOut = mk(); hIn = mk(); hTmin = mk(); hTmax = mk();
 camlight(ax)
 lighting(ax, 'gouraud')
+hDrag = [];                  % the diamonds, made below the sliders
 %% Build UI
 nC = 6;
 s1 = app.addControl('slider', '$r_{min} = $',       1, nC, @updatePlot, 'Default', rmin,     'Min', 0,  'Max', 5,    'Number_format', '%.2f');
@@ -45,6 +54,41 @@ app.linkMinMax(s1, s2);
 app.linkMinMax(s3, s4);
 app.linkMinMax(s5, s6);
 redraw(rmin, rmax, thetamin, thetamax, zmin, zmax)
+%% Draggable diamonds on the ends of the region
+hDrag = Drag_Handles_On_Curves(ax, [s2 s1 s4 s3 s6 s5], ...
+    @diamondPoints, @diamondCurve, @updatePlot, ...
+    'Colors', [rColor; rColor; thetaColor; thetaColor; zColor; zColor], ...
+    'Snap', [0.5 0.5 pi/12 pi/12 0.5 0.5]);
+    % One row per diamond: r_max, r_min (middle of the top arcs), theta_max,
+    % theta_min (middle of the flat walls), z_max, z_min (top and bottom edge
+    % of the theta_min wall)
+    function P = diamondPoints()
+        r  = (s1.Value + s2.Value)/2;            % middle of the region
+        th = (s3.Value + s4.Value)/2;
+        z  = (s5.Value + s6.Value)/2;
+        P = [cyl(s2.Value, th, s6.Value)
+             cyl(s1.Value, th, s6.Value)
+             cyl(r, s4.Value, z)
+             cyl(r, s3.Value, z)
+             cyl(r, s3.Value, s6.Value)
+             cyl(r, s3.Value, s5.Value)];
+    end
+    % The ray (r), circle (theta) or vertical line (z) diamond i moves on
+    function [C, t] = diamondCurve(i)
+        r  = (s1.Value + s2.Value)/2;
+        th = (s3.Value + s4.Value)/2;
+        z  = (s5.Value + s6.Value)/2;
+        if i <= 2
+            t = linspace(s1.Min, s1.Max, 501)';
+            C = cyl(t, th, s6.Value);
+        elseif i <= 4
+            t = linspace(s3.Min, s3.Max, 361)';
+            C = cyl(r, t, z);
+        else
+            t = linspace(s5.Min, s5.Max, 1001)';
+            C = cyl(r, s3.Value, t);
+        end
+    end
 %% Callback
     function updatePlot(~, ~)
         redraw(s1.Value, s2.Value, s3.Value, s4.Value, s5.Value, s6.Value)
@@ -71,10 +115,16 @@ redraw(rmin, rmax, thetamin, thetamax, zmin, zmax)
         xlim(ax,[-5,5])
         ylim(ax,[-5,5])
         zlim(ax,[-5,5])
+        if ~isempty(hDrag), hDrag.update(), end
         drawnow limitrate
     end
 end
-%% Stateless helper
+%% Stateless helpers
+% Points (x, y, z), one per row, from cylindrical coordinates
+function P = cyl(r, th, z)
+o = 0*(r + th + z);
+P = [r.*cos(th) + o, r.*sin(th) + o, z + o];
+end
 function setSurf(h, X, Y, Z, C)
 set(h, 'XData', X, 'YData', Y, 'ZData', Z, 'CData', C)
 end

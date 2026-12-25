@@ -21,6 +21,9 @@ f  = @(x,y) (r2(x,y)<1) .* f(x,y);
 N0   = 1;    % initial number of subdivisions per side
 Nmax = 25;   % slider upper bound
 
+%% Load libraries (before the first helper, Region_Boundary_From_Curve, is used)
+run('setup.m')
+
 %% Region boundary: leaf-like closed curve passing through the origin
 theta = linspace(0, pi, 300);
 Xc = (theta - pi/2)/pi/2;
@@ -28,7 +31,6 @@ Yc = sin(theta) + 0.3*sin(2*theta);
 [Xb, Yb, xlims, ylims] = Region_Boundary_From_Curve(Xc, Yc);
 
 %% Run the shared engine (exact value from Polygon_Integral)
-run('setup.m')
 DoubleIntegralCurvyEngine('Double Integral over Curvy Region', ...
     f, Xb, Yb, xlims, ylims, [57, 60], N0, Nmax, '$N = $', @buildCells, ...
     'MaskButton', true)
