@@ -8,7 +8,9 @@ function S4_8_Newtons_Method()
 %  every guess, measured against the true root r. It can also fail: from
 %  x0 = 0 the iterates for x^3 - 2x + 2 cycle between 0 and 1 forever, and
 %  for arctan x a start with |x0| > 1.39 throws the guesses farther out
-%  every step. Previous/Next switch functions.
+%  every step. x^2 - 1 has two roots: negative starts find -1, positive
+%  ones find 1, and from x0 = 0 (horizontal tangent) there is no next guess.
+%  Previous/Next switch functions.
 %  Drag the diamond along the x-axis to change the first guess x0.
 %
 %% Author Info
@@ -22,14 +24,14 @@ close all
 %% User parameters for math objects.
 % Adjust these to modify selected math objects below.
 exs = struct( ...
-    'f',    {@(x) x.^3 - 2*x - 5, @(x) cos(x) - x, @(x) x.^3 - 2*x + 2, @(x) atan(x)}, ...
-    'xWin', {[0 4],               [-1 3],          [-2.5 2],            [-6 6]}, ...
-    'yWin', {[-10 40],            [-3 1.5],        [-6 6],              [-1.6 1.6]}, ...
-    'x0',   {3.5,                 2.5,             0,                   1.5}, ...
-    'r0',   {2,                   0.7,             -1.7,                0}, ...   % a guess near the root (refined by fzero)
+    'f',    {@(x) x.^3 - 2*x - 5, @(x) cos(x) - x, @(x) x.^3 - 2*x + 2, @(x) atan(x), @(x) x.^2 - 1}, ...
+    'xWin', {[0 4],               [-1 3],          [-2.5 2],            [-6 6],       [-3 3]}, ...
+    'yWin', {[-10 40],            [-3 1.5],        [-6 6],              [-1.6 1.6],   [-2 8]}, ...
+    'x0',   {3.5,                 2.5,             0,                   1.5,          2.5}, ...
+    'r0',   {2,                   0.7,             -1.7,                0,            [1 -1]}, ...   % a guess near each root (refined by fzero)
     'name', {'$f(x) = x^3 - 2x - 5$', '$f(x) = \cos x - x$', ...
-             '$f(x) = x^3 - 2x + 2$', '$f(x) = \arctan x$'}, ...
-    'allowOffWindow', {false, false, true, false});   % true: x0 range ignores whether a converging run leaves the window
+             '$f(x) = x^3 - 2x + 2$', '$f(x) = \arctan x$', '$f(x) = x^2 - 1$'}, ...
+    'allowOffWindow', {false, false, true, false, true});   % true: x0 range ignores whether a converging run leaves the window
 
 nMax = 50;    % most steps shown
 nConv = 5000;   % iterations run (once per start) to decide Converging / Diverging
@@ -40,6 +42,7 @@ n0   = 1;     % starting number of steps
 colS = [0.85 0.15 0.15];
 colG = [0.10 0.65 0.20];   % starting point
 colBasinG = [0.85 1 0.85];   % shading: starts that converge
+colBasinB = [0.80 0.88 1];   % shading: starts that converge to the second root (if there is one)
 colBasinR = [1 0.87 0.87];   % shading: starts that diverge
 nBasin = 600;              % grid of starts used for the shading
 
@@ -57,7 +60,9 @@ hBasinG = patch(ax, 'Vertices', [NaN NaN], 'Faces', [1 1 1 1], 'FaceColor', colB
     'EdgeColor', 'none', 'HitTest', 'off', 'PickableParts', 'none', 'Visible', 'off');
 hBasinR = patch(ax, 'Vertices', [NaN NaN], 'Faces', [1 1 1 1], 'FaceColor', colBasinR, 'FaceAlpha', 0.6, ...
     'EdgeColor', 'none', 'HitTest', 'off', 'PickableParts', 'none', 'Visible', 'off');
-uistack([hBasinG hBasinR], 'bottom')
+hBasinB = patch(ax, 'Vertices', [NaN NaN], 'Faces', [1 1 1 1], 'FaceColor', colBasinB, 'FaceAlpha', 0.6, ...
+    'EdgeColor', 'none', 'HitTest', 'off', 'PickableParts', 'none', 'Visible', 'off');
+uistack([hBasinG hBasinR hBasinB], 'bottom')
 hF     = plot(ax, NaN, NaN, 'b', 'LineWidth', 3);
 hSteps = plot(ax, NaN, NaN, '-', 'Color', colS, 'LineWidth', 1.5);
 hGuess = plot(ax, NaN, NaN, 'o', 'Color', colS, 'MarkerFaceColor', colS, 'MarkerSize', 7, 'LineStyle', 'none');
@@ -67,7 +72,7 @@ hStart = plot(ax, NaN, NaN, 'ko', 'MarkerFaceColor', colG, 'MarkerSize', 9);
 
 E = exs(1);
 hDrag = [];       % the diamond, made below the slider
-rootR = NaN;      % true root of the current example (set in setExample)
+rootR = NaN;      % true roots of the current example (set in setExample)
 seqX0 = NaN;      % start the cached iterate sequence belongs to (NaN: recompute)
 xAll = [];  fAll = [];  slope = [];  convAll = false;  xl = E.xWin;
 
@@ -85,7 +90,7 @@ app.addPrevNext(3, NumControls, numel(exs), @browseTo);
 basinBtn = app.addControl('button', 'Show basins', 5, NumControls, @toggleBasins, ...
     'Toggle', ["Show basins", "Hide basins"]);
 
-basinIntervals = cell(1, 2);   % {converging, diverging} [lo hi] rows of the current example
+basinIntervals = cell(1, 3);   % {converging, diverging, converging to the second root} [lo hi] rows
 setExample(1);
 
 % Shrink the plots so every title and label fits in the window
@@ -111,7 +116,7 @@ hDrag = Drag_Handles_On_Curves(ax, x0Slider, @() [round(20*x0Slider.Value)/20, 0
     % the example sets allowOffWindow).
     function setExample(k)
         E  = exs(k);
-        rootR = fzero(E.f, E.r0);                      % the root Newton is aiming for
+        rootR = arrayfun(@(r) fzero(E.f, r), E.r0);    % the root(s) Newton is aiming for
         seqX0 = NaN;                                   % new function: recompute the iterates
 
         [xs0, fs0] = newtonSequence(E.f, E.x0, nConv);
@@ -153,23 +158,31 @@ hDrag = Drag_Handles_On_Curves(ax, x0Slider, @() [round(20*x0Slider.Value)/20, 0
     end
 
     % Shade the window by start x0 (once per example): green where the
-    % verdict is Converging, red where it is Diverging. Only Visible is
-    % toggled afterwards.
+    % verdict is Converging (blue: to the second root), red where it is
+    % Diverging. Only Visible is toggled afterwards.
     function setBasins()
         xg = linspace(E.xWin(1), E.xWin(2), nBasin);
-        v  = newtonVerdict(E.f, xg, nConv).';
+        [cv, x] = newtonVerdict(E.f, xg, nConv);
+        v  = (cv.*whichRoot(x(:, end))).';             % 0: diverges, j: converges to rootR(j)
         edges = [xl(1), (xg(1:end-1) + xg(2:end))/2, xl(2)];
         a  = find([true, diff(v) ~= 0]);               % first grid point of each run
         lo = edges(a);  hi = edges([a(2:end), nBasin + 1]);
         vr = v(a);                                     % verdict of each run
-        basinIntervals = {[lo(vr).', hi(vr).'], [lo(~vr).', hi(~vr).']};
+        rows = @(j) [lo(vr == j).', hi(vr == j).'];
+        basinIntervals = {rows(1), rows(0), rows(2)};
         setPatch(hBasinG, basinIntervals{1}, E.yWin)
         setPatch(hBasinR, basinIntervals{2}, E.yWin)
-        set([hBasinG hBasinR], 'Visible', onoff(basinBtn.Value))
+        setPatch(hBasinB, basinIntervals{3}, E.yWin)
+        set([hBasinG hBasinR hBasinB], 'Visible', onoff(basinBtn.Value))
+    end
+
+    % Number of the root nearest to each limit x
+    function j = whichRoot(x)
+        [~, j] = min(abs(x(:) - rootR(:).'), [], 2);
     end
 
     function toggleBasins(~, ~)
-        set([hBasinG hBasinR], 'Visible', onoff(basinBtn.Value))
+        set([hBasinG hBasinR hBasinB], 'Visible', onoff(basinBtn.Value))
     end
 
     % Gallery Previous/Next: switch function, then reset the step slider to n = 0
@@ -209,7 +222,7 @@ hDrag = Drag_Handles_On_Curves(ax, x0Slider, @() [round(20*x0Slider.Value)/20, 0
 
 %% Main Draw update function.
     function updatePlot(~, ~)
-        x0 = round(20*x0Slider.Value)/20;              % exact multiples of 0.05 (x0 = 0 matters)
+        x0 = round(20*x0Slider.Value)/20 + 0;          % exact multiples of 0.05 (x0 = 0 matters)
         n  = round(nSlider.Value);
 
         if x0 ~= seqX0, computeSequence(x0); end
@@ -231,11 +244,18 @@ hDrag = Drag_Handles_On_Curves(ax, x0Slider, @() [round(20*x0Slider.Value)/20, 0
         end
 
         if convAll, verdict = 'Converging'; else, verdict = 'Diverging'; end
+        if convAll && numel(rootR) > 1                 % more than one root: say which
+            verdict = sprintf('Converging to $x = %.5g$', rootR(whichRoot(xAll(end))));
+        elseif ~isfinite(xAll(2))                      % f'(x0) = 0
+            verdict = 'Newton''s method stops at $x_0$';
+        end
         if isfinite(xk(end))
             guess = sprintf('$x_{%d} = %.5g$', n, xk(end));
         else                                           % f' = 0: the tangent never meets the x-axis
             k = find(isfinite(xk), 1, 'last');         % (xk(k) is the guess x_{k-1})
-            guess = sprintf('no $x_{%d}$: the tangent at $x_{%d} = %.5g$ is (almost) horizontal', k, k-1, xk(k));
+            flat = '(almost) horizontal';
+            if k == 1, flat = 'horizontal'; end
+            guess = sprintf('no $x_{%d}$: the tangent at $x_{%d} = %.5g$ is %s', k, k-1, xk(k), flat);
         end
         title(ax, {E.name, guess, verdict})
         if ~isempty(hDrag), hDrag.update(), end

@@ -5,7 +5,7 @@ function S2_7_Derivative_Definition()
 %
 % This function was written by Dr Matthew Harris an assistant professor at
 % Clarkson university for visually teaching MA 231: Calculus 3.
-% Drag the point at x_0 + dx along the curve: into x_0 is the limit dx -> 0.
+% Drag the diamond at x_0 + dx along the curve: into x_0 is the limit dx -> 0.
 close all;
 
 %% User parameters for math objects. 
@@ -96,7 +96,8 @@ updatePlot()
 
 % Drag the second point along the curve
 tDrag = t0 + linspace(-dt0, dt0, 1001);
-Drag_Point_On_Curve(app.ax, r(tDrag).', tDrag, @dragPoint, 'DragEndFcn', @refreshLabel)
+Drag_Point_On_Curve(app.ax, r(tDrag).', tDrag, @dragPoint, ...
+    'DragEndFcn', @refreshLabel, 'RestFcn', @refreshLabel, 'Point', Point_R_t0dt)
 
 %% Functions for UI elements
 % The mouse sets dx. Passing through x_0 changes the slider to the other sign
@@ -105,7 +106,7 @@ Drag_Point_On_Curve(app.ax, r(tDrag).', tDrag, @dragPoint, 'DragEndFcn', @refres
         if abs(dt) < dragSnap       % on x_0: the limit, from the side we came from
             dt = sign(dtSlider.Max)*Min_dt;
         end
-        dtSlider.UserData.holdLabel = true;   % the label is slow: redraw on release
+        dtSlider.UserData.holdLabel = true;   % the label is slow: redraw at rest and on release
         if dt > 0
             set(dtSlider, 'Min', Min_dt, 'Max', dt0, 'Value', dt)
         else

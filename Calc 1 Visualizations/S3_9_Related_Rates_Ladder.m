@@ -72,7 +72,7 @@ Fit_Axes_To_Titles(app);
 
 %% Draggable diamond on the bottom of the ladder
 hDrag = Drag_Handles_On_Curves(axL, xSlider, @() [xSlider.Value 0], ...
-    @floorLine, @updatePlot, 'Snap', 0.5);
+    @floorLine, @updatePlot, 'Snap', 0.5, 'ShowCurve', false);
 
     function [C, t] = floorLine(~)
         t = linspace(xLims(1), xLims(2), 1001)';

@@ -28,7 +28,7 @@ run('setup.m')
 
 %% Build an applet that holds the figure, plot and all UI elements
 app = uiFigure("Vector Equations for Lines and Planes",1);
-title(app.ax, {app.fig.Name, 'Drag the magenta point'})
+title(app.ax, {app.fig.Name, 'Drag the diamond, or empty space to turn the view'})
 
 %% ============== Make the initial plots =================================
 labelOffset = 0.05;
@@ -191,12 +191,12 @@ uistack(Moving_Point_on_plane, 'top')
 
 updatePlot()
 
-%% Dragging: click/drag in the axes to move the point (sliders stay in sync)
+%% Dragging: the diamond moves the point, empty space turns the view (sliders stay in sync)
 % Line: snap to the nearest sampled t. Plane: solve where the mouse ray hits the plane.
 tSamp   = linspace(sliderT.Min, sliderT.Max, 2001);   % sampled once
 lineSamp = (r0 + v*tSamp).';                          % N x 3 points r0 + t v
 Drag_Point_On_Curve(app.ax(1), lineSamp, tSamp.', @doDrag, 'TLims', [sliderT.Min sliderT.Max], ...
-    'DragEndFcn', @refreshLabels);
+    'DragEndFcn', @refreshLabels, 'RestFcn', @refreshLabels, 'Point', Moving_Point_on_plane);
 tLabel = tic;                                         % throttles the slow LaTeX slider labels
 
 %% Functions for UI elements

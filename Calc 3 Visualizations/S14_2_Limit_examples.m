@@ -133,7 +133,7 @@ updatePlot();
             % Large limits: outside the plot the mouse still gives a direction
             Drag_Control_Points(app.ax, hKnob, @movePath, 'GrabRadius', grabRadius, ...
                 'XLims', 10*[xmin xmax], 'YLims', 10*[ymin ymax], ...
-                'UpdatePoints', false, 'OnRelease', @endDrag)
+                'UpdatePoints', false, 'OnRelease', @endDrag, 'RestFcn', @() endDrag())
             app.ax.Interactions = zoomInteraction;   % scrolling still zooms
         else
             xlabel(app.ax, '$x$')

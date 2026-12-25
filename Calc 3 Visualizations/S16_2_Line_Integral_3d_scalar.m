@@ -5,6 +5,8 @@ function S16_2_Line_Integral_3d_scalar()
 %   Left  : the path (black), the part traveled so far (red) and the current point
 %   Right : F along the path vs. arc length s; the shaded area up to the
 %           current point is the line integral of F over the part traveled.
+% The blue diamonds can be dragged too: along C on the left, along the s axis
+% on the right. Dragging anywhere else on the left turns the view.
 %
 %% Author Info
 %
@@ -32,6 +34,8 @@ gridStep  = 0.1;               % grid spacing for the level surfaces (coarser = 
 levels    = (1:10).^2;         % values of F drawn as level surfaces
 Fclamp    = 1e3;               % clamp F near the charges
 areaColor = [1 0.6 0.6];
+dragColor = [0 0.6 1];         % the draggable diamonds
+dragSnap  = 0.5;               % the dragged point sticks near multiples of this s
 
 %% Arc length, F along the path and the running line integral
 xp = x(t);  yp = y(t);  zp = z(t);
@@ -76,14 +80,48 @@ uistack([hPath, trail, point], 'top')   % path stays visible through the surface
 %% Right axes: F along the path vs. arc length, with the area traveled so far
 area = patch(axR, [s(1) s(1) 0], [fLine(1) 0 0], areaColor, 'FaceAlpha', 0.8, 'EdgeColor', 'none');
 plot(axR, s, fLine, 'k', 'LineWidth', 2);
-xlabel(axR, 'Arc length $s$'); ylabel(axR, '$f(\mathbf{r}(s))$')
+xlabel(axR, 'Arc length $s$'); ylabel(axR, '$f(\vec r(s))$')
 xlim(axR, [0 s(end)]); ylim(axR, [0 1.05*max(fLine)])
+% The heading is a text above the plot: rewriting a real title is slow enough
+% to make dragging lag
+title(axR, ' ')
+hTitleR = text(axR, 0.5, 1.01, '', 'Units', 'normalized', 'Interpreter', 'latex', ...
+    'FontSize', axR.FontSize*axR.TitleFontSizeMultiplier, ...
+    'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom');
 
 %% Build UI
 sslider = app.addControl('slider', '$s = $', 1, 1, @updatePlot, ...
     'Default', 0, 'Min', 0, 'Max', max(s));
 
+%% Draggable diamonds on both plots
+% Values of s the point can be dragged to: free, but sticking near multiples
+% of dragSnap (both ends of C are kept)
+sDrag = linspace(0, s(end), 1500)';
+sDrag = sDrag(abs(sDrag - dragSnap*round(sDrag/dragSnap)) > dragSnap/6);
+sDrag = unique([sDrag; (0:dragSnap:s(end))'; s(end)]);
+cDrag = interp1(s, [xp; yp; zp]', sDrag);
+
+hDragL = Drag_Handles_On_Curves(axL, sslider, @pointOnC, @curveC, @updatePlot, ...
+    'Colors', dragColor, 'ShowCurve', false);
+hDragR = Drag_Handles_On_Curves(axR, sslider, @pointOnGraph, @sAxis, @updatePlot, 'Colors', dragColor);
+
 redraw(0)
+
+    function P = pointOnC()
+        P = interp1(sDrag, cDrag, sslider.Value);
+    end
+
+    function [C, t] = curveC(~)
+        C = cDrag;  t = sDrag;
+    end
+
+    function P = pointOnGraph()
+        P = [sslider.Value, interp1(s, fLine, sslider.Value)];
+    end
+
+    function [C, t] = sAxis(~)      % only the mouse's s matters on the right
+        C = [sDrag, 0*sDrag];  t = sDrag;
+    end
 
 %% Callback
     function updatePlot(~, ~)
@@ -96,7 +134,9 @@ redraw(0)
         set(trail, 'XData', xp(1:n), 'YData', yp(1:n), 'ZData', zp(1:n))
         set(point, 'XData', xp(n), 'YData', yp(n), 'ZData', zp(n))
         set(area, 'XData', [s(1:n), s(n), 0], 'YData', [fLine(1:n), 0, 0])
-        title(axR, sprintf('Line Integral Along Path: $\\int f\\,ds$ so far $= %.3f$', Icum(n)))
+        hTitleR.String = sprintf('Line Integral Along Path: $\\int f\\,ds$ so far $= %.3f$', Icum(n));
+        hDragL.update()
+        hDragR.update()
         drawnow limitrate
     end
 

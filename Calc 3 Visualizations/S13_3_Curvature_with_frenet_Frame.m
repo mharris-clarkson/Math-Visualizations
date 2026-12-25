@@ -140,7 +140,7 @@ rMat  = [];
             set(hOscP, 'Visible', 'off');
         end
 
-        title(app.ax, {sprintf('3D Curvature and Frenet Frame: $\\kappa = %.4f$', kappa), 'Drag the black point along the curve'})
+        title(app.ax, {sprintf('3D Curvature and Frenet Frame: $\\kappa = %.4f$', kappa), 'Drag the diamond along the curve, or empty space to turn the view'})
     end
 
 plot_curve();
@@ -156,9 +156,10 @@ tSlider = app.addControl('slider', '$t = $', 1, NumControls, @updateSlider, ...
         update_frenet(tSlider.Value);
     end
 
-% Dragging: click/drag in the axes snaps the point to the sampled t nearest the mouse ray
+% Dragging: the diamond snaps to the sampled t nearest the mouse ray, empty space turns the view
 Drag_Point_On_Curve(app.ax, @getCurvePts, tFine, @moveToT, ...
-    'TLims', [tSlider.Min tSlider.Max], 'DragEndFcn', @refreshLabel);
+    'TLims', [tSlider.Min tSlider.Max], 'DragEndFcn', @refreshLabel, 'RestFcn', @refreshLabel, ...
+    'Point', hPt, 'Color', [1 1 0]);
 tLabel = tic;   % time of the last slider label refresh
 
     function P = getCurvePts()
@@ -185,7 +186,7 @@ tLabel = tic;   % time of the last slider label refresh
     end
 
 app.addControl('button', '', 2, NumControls, @toggleCurve, ...
-    'Toggle', ["Curve: Helix (Constant Curvature)", "Curve: Varying Curvature"]);
+    'ColorChange', false, 'Toggle', ["Curve: Helix (Constant Curvature)", "Curve: Varying Curvature"]);
     function toggleCurve(src, ~)
         Constant_curve = ~logical(src.Value);
         plot_curve();
@@ -193,21 +194,21 @@ app.addControl('button', '', 2, NumControls, @toggleCurve, ...
     end
 
 app.addControl('button', '', 3, NumControls, @toggleCircle, ...
-    'Toggle', ["Show Osculating Circle", "Hide Osculating Circle"]);
+    'ColorChange', true, 'Toggle', ["Show Osculating Circle", "Hide Osculating Circle"]);
     function toggleCircle(src, ~)
         ShowOscCircle = logical(src.Value);
         update_frenet(tSlider.Value);
     end
 
 app.addControl('button', '', 4, NumControls, @toggleNormalPlane, ...
-    'Toggle', ["Show Normal Plane", "Hide Normal Plane"]);
+    'ColorChange', true, 'Toggle', ["Show Normal Plane", "Hide Normal Plane"]);
     function toggleNormalPlane(src, ~)
         ShowNormalPlane = logical(src.Value);
         update_frenet(tSlider.Value);
     end
 
 app.addControl('button', '', 5, NumControls, @toggleOscPlane, ...
-    'Toggle', ["Show Osculating Plane", "Hide Osculating Plane"]);
+    'ColorChange', true, 'Toggle', ["Show Osculating Plane", "Hide Osculating Plane"]);
     function toggleOscPlane(src, ~)
         ShowOscPlane = logical(src.Value);
         update_frenet(tSlider.Value);

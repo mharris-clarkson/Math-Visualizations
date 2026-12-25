@@ -2,8 +2,8 @@ function S13_2_Tangent_Vector_of_Curve_Animation()
 %% Animates a tangent vector traveling along four classic 3D space curves:
 %  a torus spiral, trefoil knot, figure-8 knot, and piriform curve.
 %  The slider sets the parameter t, a Play/Pause button animates it and a
-%  button cycles curves. The point can also be dragged along the curve (this
-%  pauses it). To rotate, use the rotate button on the axes toolbar.
+%  button cycles curves. The diamond can also be dragged along the curve (this
+%  pauses it). Dragging empty space turns the view, the scroll wheel zooms.
 %
 %% Author Info
 %
@@ -37,7 +37,6 @@ curR = curves{curveIdx};   % current curve and its arrow scale (set by setupCurv
 arrowScale = 1;
 cuspT      = [];          % t values where r'(t) = 0, and how close the mouse
 cuspSnap   = 0;           % has to get to snap onto one (set by setupCurve)
-dragT      = [];          % t of the point while the mouse holds it
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -120,16 +119,15 @@ btnCurve = app.addControl('button', ...
 placeArrow();
 
 % Drag the point along the curve
-Drag_Point_On_Curve(app.ax, @dragPoints, @dragParams, @dragPoint, 'DragEndFcn', @endDrag)
+Drag_Point_On_Curve(app.ax, @dragPoints, @dragParams, @dragPoint, 'DragEndFcn', @endDrag, ...
+    'RestFcn', @() tSlider.UserData.updateLabel(true), 'Point', hpoint, 'Color', [1 0 0])
 
 %% Functions for UI elements
     % While dragging, only look near the point, so that it cannot jump to
     % another branch where the curve crosses itself on screen
     function T = dragParams()
         T = linspace(0, 2*pi, nPoints);
-        if ~isempty(dragT)
-            T = T(abs(angle(exp(1i*(T - dragT)))) < pi/8);
-        end
+        T = T(abs(angle(exp(1i*(T - tSlider.Value)))) < pi/8);
     end
 
     function P = dragPoints()
@@ -140,25 +138,22 @@ Drag_Point_On_Curve(app.ax, @dragPoints, @dragParams, @dragPoint, 'DragEndFcn', 
     function dragPoint(t, ~, p0, d)
         stopTimer();
         btnPlay.String = 'Play';
-        if ~isempty(dragT)          % mouse jumped away: look at the whole curve
-            [~, ~, off] = Nearest_Param_To_Ray(curR(t).', p0, d);
-            T = linspace(0, 2*pi, nPoints);
-            [tAll, ~, offAll] = Nearest_Param_To_Ray(curR(T).', p0, d, T);
-            if off - offAll > cuspSnap/2, t = tAll; end
-        end
+        % Mouse jumped away: look at the whole curve
+        [~, ~, off] = Nearest_Param_To_Ray(curR(t).', p0, d);
+        T = linspace(0, 2*pi, nPoints);
+        [tAll, ~, offAll] = Nearest_Param_To_Ray(curR(T).', p0, d, T);
+        if off - offAll > cuspSnap/2, t = tAll; end
         near = cuspT(vecnorm(curR(cuspT) - curR(t), 2, 1) < cuspSnap);
         if ~isempty(near)                   % land exactly on the cusp
             [~, j] = min(abs(near - t));
             t = near(j);
         end
-        dragT = t;
-        tSlider.UserData.holdLabel = true;  % the label is slow: redraw on release
+        tSlider.UserData.holdLabel = true;  % the label is slow: redraw at rest and on release
         tSlider.Value = t;
         placeArrow();
     end
 
     function endDrag()
-        dragT = [];
         tSlider.UserData.holdLabel = false;
         tSlider.UserData.updateLabel(true)
     end

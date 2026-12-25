@@ -18,7 +18,8 @@ s0 = 0;
 kappaTol = 1e-6;   % below this the curve is straight: no osculating circle
 
 %% Build app
-app = uiFigure('Definition of Curvature ($\kappa$) in 2D',1);
+headText = 'Definition of Curvature ($\kappa$) in 2D';
+app = uiFigure(headText,1);
 % The heading is a text above the plot: rewriting a real title is slow enough
 % to make dragging lag
 title(app.ax, ' ')
@@ -68,7 +69,8 @@ app.addControl('button','Switch to Mr. Polar Face',2,NumControls,@updatePlot_swi
 updatePlot_s();
 
 % Drag the point along the curve. The line is read each time, so either curve works
-Drag_Point_On_Curve(app.ax, hCurve, @curveParams, @dragPoint, 'DragEndFcn', @refreshLabel)
+Drag_Point_On_Curve(app.ax, hCurve, @curveParams, @dragPoint, 'DragEndFcn', @refreshLabel, 'RestFcn', @refreshLabel, ...
+    'Point', hPoint, 'Color', [1 0 0])
 
 %% ================= Functions =====================
 
@@ -105,7 +107,7 @@ function updatePlot_s(~,~)
     end
 
     % kappa is the signed 2D curvature; the title shows |dT/ds|
-    hHead.String = sprintf('%s: $\\kappa = |d\\vec{T}/ds| = %.3f$', app.fig.Name, abs(kappa));
+    hHead.String = sprintf('%s: $\\kappa = |d\\vec{T}/ds| = %.3f$', headText, abs(kappa));
 end
 
 function updatePlot_switchCurve(src,~)
@@ -133,7 +135,7 @@ function s = curveParams()
     s = s_samples;
 end
 
-% The mouse moves the slider. Its label is slow to draw, so it waits for the release
+% The mouse moves the slider. Its label is slow to draw, so it waits until the mouse rests
 function dragPoint(s_val,~,~,~)
     sSlider.UserData.holdLabel = true;
     sSlider.Value = min(max(s_val, sSlider.Min), sSlider.Max);

@@ -8,6 +8,8 @@ function S16_7_Mobius_Nonorientability()
 %  normal points the other way, so no continuous choice of normal exists.
 %  After two laps (u = 4 pi) it is back to n(0).
 %    u slider - position along the centerline, 0 to 4 pi
+%  The point can also be dragged around the centerline, for both laps.
+%  Dragging anywhere else turns the view, the scroll wheel zooms.
 %
 %% Author Info
 %
@@ -25,6 +27,7 @@ nV        = 20;      % surface grid across the strip
 nPath     = 400;     % points on the centerline
 arrowLen  = 0.35;    % length of the normal arrows
 uMax      = 4*pi;    % two laps
+dragSnap  = pi/12;   % the dragged point sticks near multiples of this u
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -77,11 +80,17 @@ hN    = quiver3(ax, p0(1), p0(2), p0(3),  arrowLen*n0(1),  arrowLen*n0(2),  arro
 hNneg = quiver3(ax, p0(1), p0(2), p0(3), -arrowLen*n0(1), -arrowLen*n0(2), -arrowLen*n0(3), 0, ...
     'k', 'LineWidth', 2);
 
-legend(ax, [hN hNneg], {'$\mathbf{n} = \mathbf{r}_u \times \mathbf{r}_v$', '$-\mathbf{n}$'}, ...
+% Twins of the moving arrows, far outside the plot, for the legend. With the
+% arrows themselves it would be rebuilt at every move (slow)
+twins = copyobj([hN, hNneg], ax);
+set(twins, 'XData', 1e3)
+legend(ax, twins, {'$\vec n = \vec r_u \times \vec r_v$', '$-\vec n$'}, ...
     'Location', 'northeast')
 
 %% Plot elements are done - Make pretty
 axis(ax, 'equal')
+lim = 1 + arrowLen;                      % fixed box, holds the arrows for every u
+set(ax, 'XLim', lim*[-1 1], 'YLim', lim*[-1 1], 'ZLim', arrowLen*[-1 1])
 view(ax, 3)
 
 
@@ -91,11 +100,26 @@ sU = app.addControl('slider', '$u = $', 1, NumControls, @updatePlot, ...
     'Default', 0, 'Min', 0, 'Max', uMax, 'Number_format', 'pi', ...
     'colOrRow', 'row');
 
+%% Draggable diamond on the point
+% Its curve covers both laps, so u goes on from lap 1 into lap 2 and back
+uDrag = linspace(0, uMax, 1441).';
+hDrag = Drag_Handles_On_Curves(ax, sU, @diamondPoint, @diamondCurve, @updatePlot, ...
+    'Snap', dragSnap, 'ShowCurve', false);
+
 updatePlot()
+
+    function P = diamondPoint()
+        P = mobius(sU.Value, 0);
+    end
+
+    function [C, t] = diamondCurve(~)
+        t = uDrag;
+        C = mobius(t, 0);
+    end
 
 %% Main Draw update function.
     function updatePlot(~, ~)
-        u = app.getValue(sU);
+        u = sU.Value;
         p = mobius(u, 0);
         n = mobiusNormal(u);
 
@@ -113,9 +137,11 @@ updatePlot()
         if abs(u - 2*pi) < 1e-9
             msg = ': same point, opposite normal!';
         elseif abs(u - 4*pi) < 1e-9
-            msg = ': two laps, normal is back to $\mathbf{n}(0)$';
+            msg = ': two laps, normal is back to $\vec n(0)$';
         end
         title(ax, ['Mobius strip' msg])
+        if ~isempty(msg), sU.UserData.updateLabel(true), end   % also in the middle of a drag
+        hDrag.update()
     end
 
 end

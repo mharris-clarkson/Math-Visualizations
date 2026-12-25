@@ -2,18 +2,22 @@ function S14_8_Lagrange_Multipliers()
 %% Lagrange multipliers: optimize f such that g = k, by dragging a point.
 %  Drag the magenta point along the red constraint g = k. The gray curves
 %  are level curves of f and the blue one is the level curve through the
-%  point. As the point moves, f changes whenever the constraint crosses the
+%  point (dashed). As the point moves, f changes whenever the constraint crosses the
 %  level curves of f. At a constrained max or min the constraint only
 %  touches the blue level curve, so the two gradients (both perpendicular
 %  to their curves) line up: grad f = lambda * grad g.
+%
+%  All gray curves look alike and are labelled with their value of f.
+%  Their values are evenly spaced and include those of the candidates, but
+%  nothing marks which: the class has to look for the tangencies.
 %
 %  The right plot is f along the constraint as a 1D graph. Its flat spots
 %  are exactly the points where the gradients are parallel. The point can be
 %  dragged there as well. It snaps to a flat spot when it is very near, and
 %  the title then gives lambda.
 %
-%  "Show Candidates" marks every candidate and which ones are the max and
-%  min, so the class can look for them first. Previous / Next change the
+%  "Show Candidates" marks every candidate with a yellow star and tells
+%  which ones are the max and min, so the class can look for them first. Previous / Next change the
 %  example. "3D View" shows the surface z = f with the constraint lifted
 %  onto it (the mouse then turns the plot instead of moving the point).
 %
@@ -37,6 +41,11 @@ close all
 %   xlims, ylims, gText (position of the constraint's name)
 %   names    text for the titles: {f, its formula, first and second
 %            variable, the constraint, the parametrization}
+%   step     spacing of the values of f of the gray level curves (the values
+%            of the candidates must be a whole number of steps apart)
+%   fmt      format of the numbers on the gray level curves
+%   ray      [from; to]: a segment the curve labels are placed on, f should
+%            increase along it
 %   note     title of the right plot while the candidates are shown ('' for none)
 ex = struct([]);
 
@@ -52,6 +61,9 @@ ex(1).xlims = [-2.4, 2.4];
 ex(1).ylims = [-2, 2];
 ex(1).gText = [-1.5, -1.35];
 ex(1).names = {'f', 'x^2+4y^2', 'x', 'y', 'x^2+y^2=1', '(\cos t,\,\sin t)'};
+ex(1).step = 1;
+ex(1).fmt  = '%g';
+ex(1).ray  = [0 0; 2.4 -1.1];
 ex(1).note = '';
 
 ex(2).f = @(x,y) x + 2*y;            % max 4 at (2,1), min -4 at (-2,-1)
@@ -66,6 +78,9 @@ ex(2).xlims = [-4.2, 4.2];
 ex(2).ylims = [-3.5, 3.5];
 ex(2).gText = [2.3, -1.6];
 ex(2).names = {'f', 'x+2y', 'x', 'y', 'x^2+4y^2=8', '(\sqrt{8}\cos t,\,\sqrt{2}\sin t)'};
+ex(2).step = 2;
+ex(2).fmt  = '%g';
+ex(2).ray  = [-2 -3.3; 2 3.3];
 ex(2).note = '';
 
 ex(3).f = @(x,y) 2*x.^2 + y.^2 - 2*y;  % max 9 at (+-sqrt(3),-1), min -1 at (0,1) inside
@@ -80,6 +95,9 @@ ex(3).xlims = [-4.8, 4.8];
 ex(3).ylims = [-4, 4];
 ex(3).gText = [-3.4, 2.9];
 ex(3).names = {'f', '2x^2+y^2-2y', 'x', 'y', 'x^2+y^2\le 4', '(2\cos t,\,2\sin t)'};
+ex(3).step = 1;
+ex(3).fmt  = '%g';
+ex(3).ray  = [0 1; 4.6 3.85];
 ex(3).note = '';
 
 ex(4).f = @(r,h) pi*r.^2.*h;         % min at r = 2.4048*sqrt(3/2), h = pi*sqrt(3)
@@ -95,9 +113,13 @@ ex(4).ylims = [1.2, 8.4];
 ex(4).gText = [6.5, 2.6];
 ex(4).names = {'V', '\pi r^2h', 'r', 'h', '\left(\frac{2.4048}{r}\right)^2+\left(\frac{\pi}{h}\right)^2=1', ...
     '\left(\frac{2.4048}{\cos t},\,\frac{\pi}{\sin t}\right)'};
+ex(4).step = 50;
+ex(4).fmt  = '%.1f';
+ex(4).ray  = [1 1.5; 7.3 8.1];
 ex(4).note = 'No maximum: $V\to\infty$ at both ends';
 
-nLevels   = 4;      % gray level curves between the smallest and largest f on the constraint
+nSpan     = 1;      % gray level curves reach this many ranges of f (on the constraint) past it
+numGap    = 0.055;  % least distance between curve labels (fraction of the plot height)
 snapFrac  = 0.012;  % snap to a candidate within this fraction of the plot width
 lenF      = 0.20;   % length of the grad f arrow (fraction of the plot height)
 lenG      = 0.125;   % length of the grad g arrow
@@ -107,7 +129,9 @@ titleWait = 0.15;   % seconds between title updates while dragging (LaTeX is slo
 view3D    = [-35, 30];              % [azimuth elevation] of the 3D view
 colF      = [0.00 0.25 0.90];       % f, its level curve and gradient
 colG      = [0.88 0.05 0.05];       % g, the constraint and its gradient
-colLevel  = [0.60 0.60 0.60];       % the other level curves
+colLevel  = [0.70 0.70 0.70];       % the other level curves
+colNum    = [0.40 0.40 0.40];       % their labels (darker, to be read on a projector)
+colCand   = [1.00 0.85 0.00];       % the candidates
 
 %% ==== Below this we build the UI, compute the needed math functions for future updates ================
 %% Load libraries
@@ -134,7 +158,9 @@ zFloor  = 0;          % height of the flat picture in the 3D view
 % Flat picture (drawn on the floor in the 3D view), back to front
 hRegion = patch(axM, NaN, NaN, NaN, colG, 'FaceAlpha', 0.08, 'EdgeColor', 'none');
 [~, hGray]  = contour(axM, [0 1], [0 1], [0 1; 1 2], [0.5 1], 'LineColor', colLevel, 'LineWidth', 1);
-[~, hLevel] = contour(axM, [0 1], [0 1], [0 1; 1 2], [0.5 0.5], 'LineColor', colF, 'LineWidth', 3);
+hNums   = hggroup(axM, 'HitTest', 'off', 'PickableParts', 'none');   % labels of the gray curves
+hSpot   = plot3(axM, NaN, NaN, NaN, '.', 'Color', colLevel, 'MarkerSize', 26, 'Visible', 'off');
+[~, hLevel] = contour(axM, [0 1], [0 1], [0 1; 1 2], [0.5 0.5], 'LineColor', colF, 'LineWidth', 2, 'LineStyle', '--');
 hCurve  = plot3(axM, NaN, NaN, NaN, 'Color', colG, 'LineWidth', 4);
 hSurf   = surf(axM, zeros(2), zeros(2), zeros(2), 'EdgeColor', 'none', 'FaceAlpha', 0.65, 'Visible', 'off');
 hLift   = plot3(axM, NaN, NaN, NaN, 'Color', colG, 'LineWidth', 4, 'Visible', 'off');
@@ -160,10 +186,15 @@ hDot    = plot(axT, NaN, NaN, 'o', 'MarkerFaceColor', 'm', 'MarkerEdgeColor', 'k
 
 % Candidates (hidden until the button is pressed). Their labels are made
 % by drawExample because their number changes with the example
-dots    = {'ko', 'MarkerFaceColor', 'k', 'MarkerSize', 9, 'Visible', 'off'};
-hCandM  = plot3(axM, NaN, NaN, NaN, dots{:});
-hCandT  = plot(axT, NaN, NaN, dots{:});
+stars   = {'kp', 'MarkerFaceColor', colCand, 'MarkerSize', 24, 'LineWidth', 1.5, 'Visible', 'off'};
+hCandM  = plot3(axM, NaN, NaN, NaN, stars{:}, 'Clipping', 'off');
+hCandT  = plot(axT, NaN, NaN, stars{:});
 hLabels = gobjects(0);
+
+% Small diamonds on the points that can be dragged, in front of everything
+dia     = {'kd', 'MarkerFaceColor', 'w', 'MarkerSize', 7, 'LineWidth', 0.75, 'HitTest', 'off', 'PickableParts', 'none'};
+hDiaM   = plot3(axM, NaN, NaN, NaN, dia{:});
+hDiaT   = plot(axT, NaN, NaN, dia{:});
 
 %% Build UI
 NumControls = 4;
@@ -187,7 +218,10 @@ setView(false)
 
 % The right graph can be dragged too: only the mouse's t matters there
 Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNew), ...
-    'DragEndFcn', @endDrag)
+    'DragEndFcn', @endDrag, 'RestFcn', @() updatePlot())
+
+% Keep the candidates in front of the surface while the 3D view turns
+addlistener(axM, {'View', 'CameraPosition'}, 'PostSet', @(~,~) placeLabels(strcmp(hSurf.Visible, 'on')));
 
 %% Functions for UI elements
     % Current samples for the dragging. These are nested functions because
@@ -225,7 +259,7 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
 
     function showCandidates(~, ~)
         vis = onoff(btnShow.Value);
-        set([hCandM, hCandT, hLabels], 'Visible', vis)
+        set([hCandM, hCandT, hSpot, hLabels], 'Visible', vis)
         set(hInside, 'Visible', vis)
         wasFlat = [];                      % the right title may show the note
         updatePlot()
@@ -252,6 +286,8 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
     % Top view: the mouse moves the point. 3D view: it turns the plot
     function setView(is3D)
         set([hSurf, hLift, hStem], 'Visible', onoff(is3D))
+        hNums.Visible = onoff(~is3D);      % the curve labels are only for the flat picture
+        hDiaM.Visible = onoff(~is3D);      % in 3D the mouse turns the plot instead
         placeLabels(is3D)
         if is3D
             axM.SortMethod = 'depth';
@@ -262,7 +298,7 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
             axM.SortMethod = 'childorder'; % the flat picture, in the order it was drawn
             view(axM, 0, 90)
             Drag_Point_On_Curve(axM, @curvePoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNew), ...
-                'DragEndFcn', @endDrag)
+                'DragEndFcn', @endDrag, 'RestFcn', @() updatePlot())
         end
     end
 
@@ -284,13 +320,18 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
         zFloor = fLow - 0.35*span;
         zTop   = max(fAll) + 0.25*span;
 
-        % Level curves halfway between round fractions of the range, so
-        % none of them is the level curve of the answer
+        % Gray level curves: evenly spaced, through the values of the
+        % candidates. A level at the smallest f of the picture is only a dot,
+        % which would mark a candidate inside, so it is left out
         [X, Y] = meshgrid(linspace(E.xlims(1), E.xlims(2), nGrid), linspace(E.ylims(1), E.ylims(2), nGrid));
         Z  = E.f(X, Y);
-        dL = (max(fF) - min(fF))/nLevels;
-        kL = floor((min(Z(:)) - min(fF))/dL):ceil((max(Z(:)) - min(fF))/dL);
-        set(hGray,  'XData', X, 'YData', Y, 'ZData', Z, 'LevelList', min(fF) + (kL + 0.5)*dL, 'ContourZLevel', zFloor)
+        a  = max(cand.f);
+        r  = nSpan*(max(fF) - min(fF));
+        levels = a + E.step*(ceil((min(fF) - r - a)/E.step):floor((max(fF) + r - a)/E.step));
+        levels(levels < min(Z(:)) + 0.1*E.step) = [];
+        set(hGray,  'XData', X, 'YData', Y, 'ZData', Z, 'LevelList', levels, 'ContourZLevel', zFloor)
+        labelCurves(levels, rFine)
+        set(hSpot,  'XData', cand.x(cand.isSpot), 'YData', cand.y(cand.isSpot), 'ZData', zFloor + 0*cand.x(cand.isSpot))
         set(hLevel, 'XData', X, 'YData', Y, 'ZData', Z, 'ContourZLevel', zFloor)
         set(hSurf,  'XData', X, 'YData', Y, 'ZData', Z, 'CData', Z)
 
@@ -322,9 +363,8 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
     function drawCandidates(span)
         delete(hLabels)
         hLabels = gobjects(1, 0);
-        set(hCandM, 'XData', cand.x, 'YData', cand.y, 'ZData', cand.f)
         set(hCandT, 'XData', cand.tAll, 'YData', cand.f(cand.idAll))
-        opts = {'FontSize', 20, 'BackgroundColor', 'w', 'Margin', 1, 'HitTest', 'off', 'PickableParts', 'none', txt{:}}; %#ok<CCAT>
+        opts = {'FontSize', 20, 'BackgroundColor', 'w', 'Margin', 1, 'HitTest', 'off', 'PickableParts', 'none', 'Clipping', 'off', txt{:}}; %#ok<CCAT>
         for i = 1:numel(cand.f)
             if isempty(cand.role{i})
                 str = sprintf('$%s=%s$', E.names{1}, num(cand.f(i)));
@@ -338,7 +378,7 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
                 set(hInside, 'XData', axT.XLim, 'YData', cand.f(i)*[1 1])
                 hLabels(end+1) = text(axT, axT.XLim*[0.4; 0.6], cand.f(i) - 0.08*span, ['inside: ' str], opts{:}); %#ok<AGROW>
             else
-                hLabels(end+1) = text(axT, cand.tAll(j), cand.f(i) + 0.075*span*cand.updown(i), str, opts{:}); %#ok<AGROW>
+                hLabels(end+1) = text(axT, cand.tAll(j), cand.f(i) + 0.1*span*cand.updown(i), str, opts{:}); %#ok<AGROW>
                 if cand.tAll(j) - E.tlims(1) < 0.1*diff(E.tlims), hLabels(end).HorizontalAlignment = 'left'; end
             end
         end
@@ -346,21 +386,50 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
         placeLabels(logical(btnView.Value))
     end
 
-    % Map labels: beside the points in the top view, above them in 3D
+    % Map labels: beside the points in the top view, above them in 3D.
+    % In 3D the candidates and labels are also moved toward the camera: they
+    % look the same, but nothing hides them
     function placeLabels(is3D)
+        s = is3D*0.2*(axM.CameraPosition - axM.CameraTarget);
+        set(hCandM, 'XData', cand.x + 1.5*s(1), 'YData', cand.y + 1.5*s(2), 'ZData', cand.f + 1.5*s(3))   % and in front of the labels
         for h = hLabels
             i = h.UserData;
             if isempty(i), continue, end   % a label in the right plot
             q = [cand.x(i); cand.y(i)];
             align = 'center';
-            z = cand.f(i) + 0.09*diff(axM.ZLim);
+            z = cand.f(i) + 0.11*diff(axM.ZLim);
             if ~is3D
                 d = cand.labelDir(:, i);
-                q = q + 0.07*diff(E.ylims)*d;
+                q = q + 0.075*diff(E.ylims)*d;
+                if any(hypot(cand.x - q(1), cand.y - q(2)) < 0.06*diff(E.ylims))
+                    d = [-1 -1; 1 -1]/sqrt(2)*d;     % would cover another candidate: other side
+                    q = [cand.x(i); cand.y(i)] + 0.075*diff(E.ylims)*d;
+                end
                 z = cand.f(i);
                 if d(1) > 0.3, align = 'left'; elseif d(1) < -0.3, align = 'right'; end
             end
-            set(h, 'Position', [q; z], 'HorizontalAlignment', align)
+            set(h, 'Position', [q; z] + s(:), 'HorizontalAlignment', align)
+        end
+    end
+
+%% Labels of the gray curves: where they cross the segment E.ray. One too
+%  close to the previous label or to the constraint is skipped
+    function labelCurves(levels, P)
+        delete(hNums.Children)
+        w = linspace(0, 1, 4000)';
+        Q = E.ray(1,:) + w.*diff(E.ray);
+        fQ = E.f(Q(:,1), Q(:,2));
+        H = diff(E.ylims);
+        last = [Inf Inf];
+        for c = levels
+            k = find(diff(fQ >= c), 1);
+            if isempty(k), continue, end
+            q = Q(k, :);
+            if norm(q - last) < numGap*H || min(hypot(P(:,1) - q(1), P(:,2) - q(2))) < 0.03*H, continue, end
+            last = q;
+            if abs(c) < 1e-6, c = 0; end
+            text(q(1), q(2), zFloor, sprintf(['$' E.fmt '$'], c), 'Parent', hNums, 'Color', colNum, 'FontSize', 15, ...
+                'BackgroundColor', 'w', 'Margin', 0.5, 'Clipping', 'on', 'HitTest', 'off', 'PickableParts', 'none', txt{:})
         end
     end
 
@@ -397,6 +466,8 @@ Drag_Point_On_Curve(axT, @graphPoints, @curveParams, @(tNew, ~, ~, ~) moveTo(tNe
         slope = Diff_f(@(s) E.f(E.x(s), E.y(s)), t);
         dt    = 0.08*diff(E.tlims)/hypot(1, slope*diff(E.tlims)/diff(axT.YLim));
         set(hDot, 'XData', t, 'YData', fp)
+        set(hDiaT, 'XData', t, 'YData', fp)
+        set(hDiaM, 'XData', p(1), 'YData', p(2), 'ZData', zFloor)
         set(hTan, 'XData', t + dt*[-1 1], 'YData', fp + slope*dt*[-1 1])
 
         % Titles
@@ -439,6 +510,8 @@ function C = findCandidates(E, xF, yF, fF)
 % for g <= k also the critical points inside. Found numerically.
 %   x, y, f, role   one entry per candidate, role is 'max', 'min' or ''
 %   tAll, idAll     parameters of the ones on the curve and which one it is
+%   isSpot          true if f has its own max or min there: the level curve
+%                   is then only a point
 %   labelDir        direction from the point to its label in the map
 %   updown          +1 / -1: label above / below the graph
 T  = diff(E.tlims);
@@ -504,6 +577,13 @@ if E.inside
     C.x = [C.x, found(1, :)];
     C.y = [C.y, found(2, :)];
     C.labelDir = [C.labelDir, repmat([0; -1], 1, size(found, 2))];
+end
+
+% Where grad f = 0 the level curve is a point, except at a saddle
+C.isSpot = false(1, numel(C.x));
+for i = 1:numel(C.x)
+    D = Diffxx_f(E.f, C.x(i), C.y(i))*Diffyy_f(E.f, C.x(i), C.y(i)) - Diffxy_f(E.f, C.x(i), C.y(i))^2;
+    C.isSpot(i) = norm(Grad_f(E.f, [C.x(i); C.y(i)])) < 1e-6 && D > 0;
 end
 
 % The largest and smallest values. A candidate is only the max or min if no

@@ -14,6 +14,9 @@ function H = Drag_Handles_On_Curves(ax, sliders, pointsFcn, curveFcn, onMove, op
 % first mouse move decides. The one that can follow the mouse without
 % pushing another slider is taken, so the region always opens up.
 %
+% The slider labels are slow to draw, so they are redrawn now and then while
+% dragging, and once more as soon as the mouse rests.
+%
 % Closed curves (first point = last point) do not jump from one end of the
 % slider to the other: past the end, the handle waits there for the mouse.
 %
@@ -55,6 +58,10 @@ function H = Drag_Handles_On_Curves(ax, sliders, pointsFcn, curveFcn, onMove, op
 % 'GrabRadius' - grab distance as a fraction of the diagonal of the axes
 %                box (default 0.035).
 % 'MarkerSize' - size of the diamonds (default 7).
+% 'ShowCurve'  - false leaves out the dashed curve, e.g. where the script
+%                already draws it (default true).
+% 'OnRest'     - optional function called as OnRest(i) when the mouse stops
+%                while handle i is held (e.g. to redraw slow titles).
 % 'OnRelease'  - optional function called as OnRelease(i) on release.
 %
 % Outputs:
@@ -78,6 +85,8 @@ arguments
     options.Snap         double = 0
     options.GrabRadius   (1,1) double = 0.035
     options.MarkerSize   (1,1) double = 7
+    options.ShowCurve    (1,1) logical = true
+    options.OnRest       = []
     options.OnRelease    = []
 end
 
@@ -87,6 +96,7 @@ colors = options.Colors(min(1:N, size(options.Colors, 1)), :);
 snap   = options.Snap(min(1:N, numel(options.Snap)));
 labelWait  = 0.2;      % seconds between slider label updates while dragging (LaTeX is slow)
 labelMoves = 4;        % and at least this many mouse moves between them
+labelRest  = 0.15;     % when the mouse rests this long, the labels catch up
 
 %% Diamonds and the dashed curve of the held one
 hCurve = plot3(ax, NaN, NaN, NaN, '--', 'LineWidth', 2.5, 'Clipping', 'off', ...
@@ -109,6 +119,10 @@ moved     = false;     % the mouse has moved since the press
 shown     = NaN(1, N);    % slider values their labels were last drawn for
 tLabel    = tic;
 nMoves    = 0;
+tMove     = tic;       % time since the last slider change
+rested    = true;      % the labels have caught up since then
+skipped   = false;     % a mouse move was dropped since the last one handled
+restTimer = [];        % runs only while a handle is held
 is3D      = ax.View(2) ~= 90;
 boxSize   = 1;         % diagonal of the axes box
 front     = [0 0 0];   % step from the handles to in front of all surfaces
@@ -123,6 +137,7 @@ if is3D
     fig.WindowScrollWheelFcn = @(~, evt) camzoom(ax, 1.1^(-evt.VerticalScrollCount));
 end
 addlistener(ax, {'View', 'CameraPosition'}, 'PostSet', @(~,~) viewChanged());
+addlistener([fig ax], 'ObjectBeingDestroyed', @(~,~) stopRestTimer());
 
 H = struct('update', @update, 'markers', markers);
 viewChanged()
@@ -134,7 +149,7 @@ viewChanged()
         for j = 1:N
             set(markers(j), 'XData', P(j,1), 'YData', P(j,2), 'ZData', P(j,3))
         end
-        if ~isempty(held)
+        if ~isempty(held) && options.ShowCurve
             C = toFront(heldCurve);
             set(hCurve, 'XData', C(:,1), 'YData', C(:,2), 'ZData', C(:,3))
         end
@@ -187,15 +202,21 @@ viewChanged()
         tLabel   = tic;
         for j = 1:N, sliders(j).UserData.holdLabel = true; end   % slow labels wait
         if isscalar(tied), takeHandle(tied), update(), end
-        fig.WindowButtonMotionFcn = @doDrag;
-        fig.WindowButtonUpFcn     = @stopDrag;
+        fig.WindowButtonMotionFcn = @(~,~) unlessClosed(@doDrag);
+        fig.WindowButtonUpFcn     = @(~,~) unlessClosed(@stopDrag);
+        skipped  = false;
+        rested   = true;
+        stopRestTimer()
+        restTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.05, ...
+            'Name', 'Drag_Handles_On_Curves', 'TimerFcn', @(~,~) unlessClosed(@mouseRests));
+        start(restTimer)
     end
 
     function takeHandle(i)
         held = i;
         tied = [];
         heldCurve = xyz(curveFcn(i));
-        set(hCurve, 'Color', colors(i,:), 'Visible', 'on')
+        set(hCurve, 'Color', colors(i,:), 'Visible', options.ShowCurve)
     end
 
 %% Mouse move
@@ -203,9 +224,10 @@ viewChanged()
         % Moves that arrive while one is handled are dropped instead of
         % queueing up. (Setting the figure's BusyAction to 'cancel' would
         % also drop the release)
-        if busy, return, end
+        if busy, skipped = true; return, end
         busy    = true;
         cleanup = onCleanup(@() setBusy(false));
+        skipped = false;
         moved   = true;
         [p0, d] = mouseRay();
         moveTo(p0, d)
@@ -221,12 +243,49 @@ viewChanged()
         sliders(held).Value = v;                 % its min/max partner follows
         heldCurve = xyz(curveFcn(held));
         onMove()
+        tMove  = tic;
+        rested = false;
         nMoves = nMoves + 1;
         if nMoves > labelMoves && toc(tLabel) > labelWait
             refreshLabels()
             tLabel = tic;
             nMoves = 0;
         end
+    end
+
+    % Called by the timer while a handle is held: when the mouse stops, the
+    % picture catches up with a dropped move and the labels with the picture
+    function mouseRests()
+        if busy, return, end
+        if skipped
+            doDrag()
+        elseif ~rested && toc(tMove) > labelRest
+            rested = true;
+            refreshLabels()
+            if ~isempty(options.OnRest), options.OnRest(held), end
+        end
+    end
+
+    % Run f, but without an error when the figure is closed meanwhile
+    function unlessClosed(f)
+        if isClosed(), return, end
+        try
+            f()
+        catch err
+            if ~isClosed(), rethrow(err), end
+        end
+    end
+
+    % (the sliders can be gone a little before the axes)
+    function tf = isClosed()
+        tf = ~isvalid(ax) || ~all(isvalid(sliders)) || strcmp(fig.BeingDeleted, 'on');
+    end
+
+    function stopRestTimer()
+        if isempty(restTimer), return, end
+        stop(restTimer)
+        delete(restTimer)
+        restTimer = [];
     end
 
     % Several handles on one spot: take the one that gets closest to the
@@ -312,6 +371,7 @@ viewChanged()
     function stopDrag(~, ~)
         fig.WindowButtonMotionFcn = '';
         fig.WindowButtonUpFcn     = '';
+        stopRestTimer()
         [p0, d]  = mouseRay();
         released = [p0; d];
         if ~busy, endDrag(), end                 % (else doDrag ends the drag)

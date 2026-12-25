@@ -42,6 +42,8 @@ function Drag_Control_Points(ax, hPts, onMove, options)
 % 'PlaneZ'      - height of the plane the mouse ray is cut with (default 0).
 % 'UpdatePoints'- move the marker in hPts as well (default true).
 % 'OnRelease'   - optional function called as OnRelease(idx) on release.
+% 'RestFcn'     - optional function with no inputs, called when the mouse
+%                 stops while a point is held (e.g. to redraw slow titles).
 %
 %% Author Info
 %
@@ -60,6 +62,7 @@ arguments
     options.PlaneZ         (1,1) double = 0
     options.UpdatePoints   (1,1) logical = true
     options.OnRelease      = []
+    options.RestFcn        = []
 end
 
 fig = ancestor(ax, 'figure');
@@ -68,11 +71,16 @@ box = [0 1 0 1];
 busy     = false;     % true while a mouse move is handled
 lastP    = [];        % mouse position the last move was drawn for ([] = none yet)
 releaseP = [];        % mouse position at the release ([] = still down)
+restTime  = 0.15;    % the mouse rests after this many seconds without a move
+tMove     = tic;     % time since the last move
+rested    = true;    % RestFcn has been called since then
+restTimer = [];      % runs only while the button is held
 
 % Every plotted object ignores clicks so they reach the axes' ButtonDownFcn
 set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
 disableDefaultInteractivity(ax)
 ax.ButtonDownFcn = @startDrag;
+addlistener([fig ax], 'ObjectBeingDestroyed', @(~,~) stopRestTimer());
 
     function startDrag(~, ~)
         if busy, return, end
@@ -90,6 +98,7 @@ ax.ButtonDownFcn = @startDrag;
         if ~isempty(options.YLims), box(3:4) = options.YLims; end
         fig.WindowButtonMotionFcn = @doDrag;
         fig.WindowButtonUpFcn     = @stopDrag;
+        startRestTimer()
     end
 
     function doDrag(~, ~)
@@ -115,11 +124,44 @@ ax.ButtonDownFcn = @startDrag;
             hPts.YData(dragIdx) = y;
         end
         onMove(dragIdx, x, y)
+        tMove  = tic;
+        rested = false;
+    end
+
+    % Called by the timer while the button is held: once each time the mouse stops
+    function mouseRests()
+        if busy || rested || toc(tMove) < restTime || isClosed(), return, end
+        rested = true;
+        try
+            options.RestFcn()
+        catch err
+            if ~isClosed(), rethrow(err), end    % (no error if the figure was closed)
+        end
+    end
+
+    function startRestTimer()
+        stopRestTimer()
+        if isempty(options.RestFcn), return, end
+        restTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.05, ...
+            'Name', 'Drag_Control_Points', 'TimerFcn', @(~,~) mouseRests());
+        start(restTimer)
+    end
+
+    function stopRestTimer()
+        if isempty(restTimer), return, end
+        stop(restTimer)
+        delete(restTimer)
+        restTimer = [];
+    end
+
+    function tf = isClosed()
+        tf = ~isvalid(ax) || strcmp(fig.BeingDeleted, 'on');
     end
 
     function stopDrag(~, ~)
         fig.WindowButtonMotionFcn = '';
         fig.WindowButtonUpFcn     = '';
+        stopRestTimer()
         releaseP = mousePoint();
         if isempty(releaseP), releaseP = [NaN NaN]; end
         if busy, return, end                     % doDrag ends the drag when it is done

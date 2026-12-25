@@ -224,7 +224,7 @@ redraw(0)
             Drag_Control_Points(app.ax, hStart, @moveStart, 'GrabRadius', grabRadius, ...
                 'XLims', xlims + dragMargin*diff(xlims)*[1 -1], ...
                 'YLims', ylims + dragMargin*diff(ylims)*[1 -1], ...
-                'UpdatePoints', false, 'OnRelease', @endDrag)
+                'UpdatePoints', false, 'OnRelease', @endDrag, 'RestFcn', @showNumbers)
             app.ax.Interactions = zoomInteraction;
         else
             xlabel(app.ax, '$x$')
@@ -262,6 +262,12 @@ redraw(0)
 
     function setBusy(tf)
         dragBusy = tf;
+    end
+
+    % Title and slider label when the mouse rests
+    function showNumbers()
+        nSlider.UserData.updateLabel(true)
+        redraw(nSlider.Value)
     end
 
     function endDrag(~)
