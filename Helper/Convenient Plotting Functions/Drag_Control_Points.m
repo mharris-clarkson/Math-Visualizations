@@ -65,6 +65,9 @@ end
 fig = ancestor(ax, 'figure');
 dragIdx = [];
 box = [0 1 0 1];
+busy     = false;     % true while a mouse move is handled
+lastP    = [];        % mouse position the last move was drawn for ([] = none yet)
+releaseP = [];        % mouse position at the release ([] = still down)
 
 % Every plotted object ignores clicks so they reach the axes' ButtonDownFcn
 set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
@@ -72,13 +75,16 @@ disableDefaultInteractivity(ax)
 ax.ButtonDownFcn = @startDrag;
 
     function startDrag(~, ~)
+        if busy, return, end
         P = mousePoint();
         if isempty(P), return, end
         xl = xlim(ax);  yl = ylim(ax);
         idx = Nearest_Control_Point(hPts.XData, hPts.YData, P, ...
             [diff(xl) diff(yl)], options.GrabRadius);
         if isempty(idx), return, end
-        dragIdx = idx;
+        dragIdx  = idx;
+        lastP    = [];
+        releaseP = [];
         box = [xl + options.Margin*diff(xl)*[1 -1], yl + options.Margin*diff(yl)*[1 -1]];
         if ~isempty(options.XLims), box(1:2) = options.XLims; end
         if ~isempty(options.YLims), box(3:4) = options.YLims; end
@@ -87,9 +93,21 @@ ax.ButtonDownFcn = @startDrag;
     end
 
     function doDrag(~, ~)
-        if isempty(dragIdx), return, end
+        % Moves that arrive while one is handled are dropped instead of
+        % queueing up (the cause of laggy dragging). The figure's BusyAction
+        % is left alone: 'cancel' would drop the release as well
+        if busy || isempty(dragIdx), return, end
+        busy    = true;
+        cleanup = onCleanup(@() setBusy(false));
         P = mousePoint();
-        if isempty(P), return, end
+        if isempty(P), P = [NaN NaN]; end
+        moveTo(P)
+        if ~isempty(releaseP), endDrag(), end    % released during this move
+    end
+
+    function moveTo(P)
+        lastP = P;
+        if any(isnan(P)), return, end
         x = min(max(P(1), box(1)), box(2));
         y = min(max(P(2), box(3)), box(4));
         if options.UpdatePoints && isgraphics(hPts)
@@ -100,13 +118,28 @@ ax.ButtonDownFcn = @startDrag;
     end
 
     function stopDrag(~, ~)
-        idx = dragIdx;
-        dragIdx = [];
         fig.WindowButtonMotionFcn = '';
         fig.WindowButtonUpFcn     = '';
+        releaseP = mousePoint();
+        if isempty(releaseP), releaseP = [NaN NaN]; end
+        if busy, return, end                     % doDrag ends the drag when it is done
+        busy    = true;
+        cleanup = onCleanup(@() setBusy(false));
+        endDrag()
+    end
+
+    function endDrag()
+        % The last moves may have been dropped: finish where the mouse was
+        if ~isempty(lastP) && ~isequal(releaseP, lastP), moveTo(releaseP), end
+        idx = dragIdx;
+        dragIdx = [];
         if ~isempty(options.OnRelease) && ~isempty(idx)
             options.OnRelease(idx)
         end
+    end
+
+    function setBusy(tf)
+        busy = tf;
     end
 
     % Where the mouse ray meets the plane z = PlaneZ ([] if parallel to it)

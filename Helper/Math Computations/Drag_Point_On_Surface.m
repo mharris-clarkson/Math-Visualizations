@@ -43,6 +43,10 @@ arguments
 end
 
 fig = ancestor(ax, 'figure');
+busy     = false;     % true while a mouse move is handled
+lastP    = [];        % point the last move was drawn for
+released = false;     % the button was released during that move
+releaseP = [];        % point under the mouse at the release
 
 % Every plotted object ignores clicks so they reach the axes' ButtonDownFcn
 set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
@@ -50,14 +54,28 @@ disableDefaultInteractivity(ax)
 ax.ButtonDownFcn = @startDrag;
 
     function startDrag(~, ~)
-        doDrag();                                % a click alone moves the point
+        if busy, return, end
+        released = false;
+        lastP    = [];
         fig.WindowButtonMotionFcn = @doDrag;
         fig.WindowButtonUpFcn     = @stopDrag;
+        doDrag();                                % a click alone moves the point
     end
 
     function doDrag(~, ~)
-        P = pointUnderMouse();
-        if isempty(P), return, end
+        % Moves that arrive while one is handled are dropped instead of
+        % queueing up (the cause of laggy dragging). The figure's BusyAction
+        % is left alone: 'cancel' would drop the release as well
+        if busy, return, end
+        busy    = true;
+        cleanup = onCleanup(@() setBusy(false));
+        moveTo(pointUnderMouse())
+        if released, moveTo(releaseP), end       % released during this move
+    end
+
+    function moveTo(P)
+        if isempty(P) || isequal(P, lastP), return, end
+        lastP = P;
         moveFcn(P(1), P(2))
         drawnow limitrate
     end
@@ -65,6 +83,16 @@ ax.ButtonDownFcn = @startDrag;
     function stopDrag(~, ~)
         fig.WindowButtonMotionFcn = '';
         fig.WindowButtonUpFcn     = '';
+        released = true;
+        releaseP = pointUnderMouse();
+        if busy, return, end                     % doDrag finishes at releaseP
+        busy    = true;
+        cleanup = onCleanup(@() setBusy(false));
+        moveTo(releaseP)                         % the last moves may have been dropped
+    end
+
+    function setBusy(tf)
+        busy = tf;
     end
 
     % Point (x,y) on the surface under the mouse

@@ -58,30 +58,50 @@ set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none')
 disableDefaultInteractivity(ax)
 ax.ButtonDownFcn = @startDrag;
 
-    busy = false;
+    busy       = false;    % true while a mouse move is handled
+    lastPixel  = [];       % mouse position the last move was drawn for
+    releaseRay = [];       % ax.CurrentPoint at the release ([] = still down)
+    mouseMoved = false;    % the mouse was elsewhere at the release
 
     function startDrag(~, ~)
-        % Motion events that arrive while one is handled are dropped
-        % instead of queueing up (the cause of laggy dragging)
-        fig.Interruptible = 'off';
-        fig.BusyAction    = 'cancel';
-        doDrag();                                % a click alone moves the point
+        if busy, return, end
+        releaseRay = [];
         fig.WindowButtonMotionFcn = @doDrag;
         fig.WindowButtonUpFcn     = @stopDrag;
+        doDrag();                                % a click alone moves the point
+    end
+
+    function doDrag(~, ~)
+        % Moves that arrive while one is handled are dropped instead of
+        % queueing up (the cause of laggy dragging). The figure's BusyAction
+        % is left alone: 'cancel' would drop the release as well
+        if busy, return, end
+        busy = true;
+        cleanup = onCleanup(@() setBusy(false));
+        lastPixel = fig.CurrentPoint;
+        moveTo(ax.CurrentPoint)
+        if ~isempty(releaseRay), endDrag(), end  % released during this move
     end
 
     function stopDrag(~, ~)
         fig.WindowButtonMotionFcn = '';
         fig.WindowButtonUpFcn     = '';
+        releaseRay = ax.CurrentPoint;
+        mouseMoved = ~isequal(fig.CurrentPoint, lastPixel);
+        if busy, return, end                     % doDrag ends the drag when it is done
+        busy = true;
+        cleanup = onCleanup(@() setBusy(false));
+        endDrag()
+    end
+
+    function endDrag()
+        % The last moves may have been dropped: finish where the mouse was
+        if mouseMoved, moveTo(releaseRay), end
         if ~isempty(options.DragEndFcn), options.DragEndFcn(); end
     end
 
-    function doDrag(~, ~)
-        if busy, return, end
-        busy = true;
-        cleanup = onCleanup(@() setBusy(false));
-        cp = ax.CurrentPoint;                    % row 1 = front, row 2 = back
-        p0 = cp(1,:);
+    function moveTo(cp)
+        p0 = cp(1,:);                            % row 1 = front, row 2 = back
         d  = cp(2,:) - cp(1,:);                  % mouse ray direction
         pts = curvePoints();
         tv  = t;
