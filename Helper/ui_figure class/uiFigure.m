@@ -15,6 +15,7 @@ classdef uiFigure < handle
     %     snaps to pi/12; 'pi_inline' writes them on one line (17\pi/12);
     %     'Step' snaps any slider to a step size; 'LimitLabel' shows e.g.
     %     '$n \to \infty$' at the limit end ('LimitAt' = "max", "min" or "zero").
+    %   - Sliders redraw while the thumb is dragged, and again on release.
     %   - app.isAtLimit(slider) and app.getValue(slider) read a limit slider;
     %     getValue returns 'LimitValue' at the limit.
     %   - Buttons: 'Toggle', ["Show Plane","Hide Plane"] swaps the text on
@@ -253,7 +254,10 @@ classdef uiFigure < handle
                 frac = options.Step / (options.Max - options.Min);
                 sliderArgs = {'SliderStep', [min(frac,1), min(max(5*frac, 0.1), 1)]};
             end
-            Slider = uicontrol(app.fig, ...
+            % Thumb is the slider on the screen. Slider is an unseen twin that
+            % the scripts read and set: it always holds the snapped value, and
+            % setting it never pulls the thumb while the mouse holds it.
+            Slider = uicontrol(uipanel(app.fig, 'Visible', 'off', 'HandleVisibility', 'off'), ...
                 'Style',    'slider', ...
                 'Min',      options.Min, ...
                 'Max',      options.Max, ...
@@ -263,6 +267,8 @@ classdef uiFigure < handle
                 'Visible',  options.Visible,...
                 sliderArgs{:}, ...
                 'Callback', @sliderMoved);
+            Thumb = copyobj(Slider, app.fig);
+            Thumb.Callback = @thumbReleased;
 
             % Store name, label and limit settings on the slider handle
             Slider.UserData.name       = Name;
@@ -279,6 +285,7 @@ classdef uiFigure < handle
             % LaTeX label redraw), then call UserData.updateLabel() to refresh
             Slider.UserData.holdLabel   = false;
             Slider.UserData.updateLabel = @updateLabel;
+            Slider.UserData.thumb       = Thumb;
 
             %% The label follows the slider's value and visibility
             addlistener(Slider, 'Value', 'PostSet', @(~,~) updateLabel());
@@ -287,15 +294,104 @@ classdef uiFigure < handle
 
             updateLabel()
 
-            % Snap to the step (if any), then run the script's callback
-            function sliderMoved(src, evt)
-                st = src.UserData.step;
+            %% The thumb follows the slider, except while it is dragged
+            isDragging = false;
+            for prop = ["Min" "Max" "Value" "SliderStep" "Visible" "Enable"]
+                addlistener(Slider, prop, 'PostSet', @(~,~) syncThumb(prop));
+            end
+            function syncThumb(prop)
+                if ~(isDragging && prop == "Value")
+                    Thumb.(prop) = Slider.(prop);
+                end
+            end
+
+            %% Redraw while the thumb is dragged
+            % Drag events only start a timer. The timer draws the newest value,
+            % then rests for half that time (at most 0.25 s), so slow plots skip
+            % values instead of falling behind the mouse.
+            isDrawing  = false;
+            released   = false;   % the thumb was let go during a draw
+            drawnValue = NaN;     % value of the last good draw in this drag
+            drawTime   = 0;
+            lastDraw   = tic;
+            dragTimer  = [];
+            addlistener(Thumb,  'ContinuousValueChange', @thumbDragged);
+            addlistener(Slider, 'ObjectBeingDestroyed',  @(~,~) deleteTimer());
+
+            function thumbDragged(~, ~)
+                if isDragging && strcmp(dragTimer.Running, 'on'), return, end
+                if isempty(dragTimer)
+                    dragTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.02, ...
+                        'Name', 'uiFigure drag', 'TimerFcn', @(~,~) drawNewest());
+                end
+                isDragging = true;
+                start(dragTimer)
+            end
+
+            function drawNewest()
+                if ~isDragging || isDrawing || ~isvalid(Thumb) || toc(lastDraw) < min(drawTime/2, 0.25)
+                    return
+                end
+                v = snapToStep(Thumb.Value);
+                if v ~= drawnValue
+                    drawnValue = v;
+                    draw(v, [])
+                end
+            end
+
+            % Release, arrow click or trough click: always ends on the last value
+            function thumbReleased(~, evt)
+                released = isDrawing;       % draw() comes back here when it is done
+                if released, return, end
+                if ~isempty(dragTimer), stop(dragTimer), end
+                isDragging = false;
+                v = snapToStep(Thumb.Value);
+                isDrawn    = v == drawnValue && v == Slider.Value;
+                drawnValue = NaN;
+                Thumb.Value = v;
+                if ~isDrawn, draw(v, evt), end
+            end
+
+            % One draw at a time: move the slider, then run the script's callback
+            function draw(v, evt)
+                isDrawing = true;
+                problem   = [];
+                t0 = tic;
+                try
+                    Slider.Value = v;       % listener refreshes the label
+                    Slider.UserData.callback(Slider, evt);
+                    drawnow
+                catch problem
+                    drawnValue = NaN;
+                end
+                isDrawing = false;
+                drawTime  = toc(t0);
+                lastDraw  = tic;
+                if ~isvalid(Slider), return, end    % figure was closed
+                if released, thumbReleased([], []), end
+                if ~isempty(problem), rethrow(problem), end
+            end
+
+            function deleteTimer()
+                if ~isempty(dragTimer)
+                    stop(dragTimer)
+                    delete(dragTimer)
+                end
+            end
+
+            function v = snapToStep(v)
+                st = Slider.UserData.step;
                 if ~isempty(st)
-                    v = src.Min + round((src.Value - src.Min)/st)*st;
-                    v = min(max(v, src.Min), src.Max);
-                    if v ~= src.Value
-                        src.Value = v;      % listener refreshes the label
-                    end
+                    v = Slider.Min + round((v - Slider.Min)/st)*st;
+                    v = min(max(v, Slider.Min), Slider.Max);
+                end
+            end
+
+            % Run from code (Slider.Callback): snap, then the script's callback
+            function sliderMoved(src, evt)
+                v = snapToStep(src.Value);
+                if v ~= src.Value
+                    src.Value = v;
                 end
                 CallbackFcn(src, evt);
             end
