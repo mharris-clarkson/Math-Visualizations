@@ -10,6 +10,7 @@ function Triple_Integral_Gallery(ex, name)
 % diamond to change that coordinate only. The dashed line shows the path of
 % the diamond while it is held. Dragging anywhere else turns the view, the
 % scroll wheel zooms.
+% Buttons at the bottom turn to the 3D view or to the xy, yz or xz plane.
 %
 %% Syntax
 %
@@ -67,7 +68,8 @@ for c = 1:nS
         'Default', E.start(c), 'Min', E.range(c,1), 'Max', E.range(c,2), 'Number_format', C.format{c});
 end
 app.addPrevNext(1, nC, numel(ex), @drawExample);
-axPosition = [0.24 0.10 0.54 0.72];   % room for the legend, the title and the controls
+V = View_Buttons(app, ax, E.view);
+axPosition = [0.24 0.23 0.54 0.59];   % room for the legend, the title and the controls
 permanent  = allchild(ax);            % what stays when the example changes
 drawExample(1)
 
@@ -105,7 +107,7 @@ function drawExample(k)
     set(ax, 'Position', axPosition, 'XLim', lims(1,:), 'YLim', lims(2,:), 'ZLim', lims(3,:), ...
         'CameraPositionMode', 'auto', 'CameraTargetMode', 'auto', 'CameraViewAngleMode', 'auto')
     daspect(ax, E.aspect)
-    view(ax, E.view)
+    V.reset(E.view)
     camlight(ax, 'headlight')         % (the last example's light is deleted)
     material(ax, [0.6 0.4 0])
 

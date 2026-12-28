@@ -9,6 +9,7 @@ function S15_8_spherical_coords()
 % ones along an arc down from the z-axis (phi). The dashed line shows that
 % path while a diamond is held. Dragging anywhere else turns the view, the
 % scroll wheel zooms.
+% Buttons at the bottom turn to the 3D view or to the xy, yz or xz plane.
 %
 %% Author Info
 %
@@ -62,6 +63,8 @@ app.linkMinMax(s3, s4);
 app.linkMinMax(s5, s6);
 
 redraw(rhomin, rhomax, thetamin, thetamax, phimin, phimax)
+
+View_Buttons(app, ax, ax.View);
 
 %% Draggable diamonds on the ends of the region
 hDrag = Drag_Handles_On_Curves(ax, [s2 s1 s4 s3 s6 s5], ...

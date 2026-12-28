@@ -11,6 +11,7 @@ function S15_6_Volume_Integral_3D()
 % Riemann sum by the value of the integral. Both are computed numerically
 % for whatever `region` is, from a fine grid, so the region can be changed
 % freely (it only has to lie inside the bounding box).
+% Buttons at the bottom turn to the 3D view or to the xy, yz or xz plane.
 %
 %% Author Info
 %
@@ -82,6 +83,9 @@ sN = app.addControl('slider', 'Voxels per dimension $N = $', 1, NumControls, @up
     'Default', N0, 'Min', 1, 'Max', Nmax, 'Number_format', '%d', ...
     'colOrRow', 'row', 'Step', 1, ...
     'LimitLabel', 'Voxels per dimension $N \to \infty$');
+
+setappdata(app.fig, 'ViewButtonsMinY', 0.09)          % above the N slider
+View_Buttons(app, ax, viewAngle);
 
 lastN    = NaN;
 isBusy   = false;
