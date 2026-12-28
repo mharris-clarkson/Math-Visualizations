@@ -114,7 +114,7 @@ function drawExample(k)
     title(ax, {E.title, E.about})
     lgd = legend(ax, h, 'AutoUpdate', 'off', 'Interpreter', 'latex', 'Location', 'northwest');
     lgd.Units = 'normalized';
-    lgd.Position(1:2) = [0.01, 0.80 - lgd.Position(4)];   % left of the solid
+    lgd.Position(1:2) = [0.01, 0.825 - lgd.Position(4)];   % left of the solid
 
     if nS == 0                        % dragging only turns the view: one hidden diamond that can't be grabbed
         H = Drag_Handles_On_Curves(ax, ax, @() [0 0 0], @(~) [], @() [], 'GrabRadius', 0);

@@ -9,7 +9,6 @@ function S15_7_cylindrical_coords()
 % ones move along a ray (r), green ones around a circle (theta), blue ones
 % up and down (z). The dashed line shows that path while a diamond is held.
 % Dragging anywhere else turns the view, the scroll wheel zooms.
-% Buttons at the bottom turn to the 3D view or to the xy, yz or xz plane.
 %
 %% Author Info
 %
@@ -55,7 +54,6 @@ app.linkMinMax(s1, s2);
 app.linkMinMax(s3, s4);
 app.linkMinMax(s5, s6);
 redraw(rmin, rmax, thetamin, thetamax, zmin, zmax)
-View_Buttons(app, ax, ax.View);
 %% Draggable diamonds on the ends of the region
 hDrag = Drag_Handles_On_Curves(ax, [s2 s1 s4 s3 s6 s5], ...
     @diamondPoints, @diamondCurve, @updatePlot, ...
